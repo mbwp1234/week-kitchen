@@ -21,6 +21,12 @@ check("page wires the file API", page.includes("DB=KitchenDB();"));
 check("page no longer asks for window.claude", !page.includes("window.claude"));
 check("page fetches relative URLs (ingress prefix)", !/fetch\("\//.test(page));
 // Backticks in raw <style> text would end the surrounding template literals in the script.
+check("asks HA for its properties when framed", page.includes('post({type:"home-assistant/subscribe-properties"})'));
+check("asks for kiosk + own safe area only when HA says narrow", /if\(d\.narrow&&!kiosk\)\{kiosk=true;post\(\{type:"home-assistant\/subscribe-properties",kioskMode:true,handleSafeArea:true\}\)/.test(page));
+check("hands the bar back on a wide screen", page.includes('post({type:"home-assistant/unsubscribe-properties"})'));
+check("menu button is wired to HA's toggle", page.includes('if(e.target.closest("[data-hamenu]")){HAFRAME.toggle();return}') && page.includes('{type:"home-assistant/toggle-menu"}'));
+check("menu button is hidden unless HA handed over its bar", /\.hamenu\{display:none\}/.test(page) && /:root\.ha-menu \.hamenu\{display:grid/.test(page));
+check("every inset past the skeleton reads HA's value first", page.split("\n").slice(1).join("\n").match(/(?<!,)env\(safe-area-inset-/g) === null);
 check("no backtick in style blocks", [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].every(m => !m[1].includes("`")));
 check("week save sends the week's own base revision", page.includes('"x-base-week":WEEKREV'));
 check("shopping list no longer kept in localStorage", !page.includes("store.get(shopKey") && page.includes('fetch("api/shop"'));

@@ -24,7 +24,7 @@
 
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--f-body);
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px calc(48px + var(--tray-h))}
+  padding-left:max(16px,var(--sa-left,env(safe-area-inset-left,0px)));padding-right:max(16px,var(--sa-right,env(safe-area-inset-right,0px)));padding-block:20px calc(48px + var(--tray-h))}
 /* minmax(0,1fr), not 1fr: a 1fr track grows to its widest unbreakable content (a nowrap line, a long word)
    and drags the whole page wider than the phone. */
 .wrap{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
@@ -90,7 +90,7 @@ h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:
 
 /* cook mode */
 .cm{position:fixed;inset:0;z-index:30;background:var(--bg);display:grid;grid-template-rows:auto 1fr auto;
-  padding:calc(14px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px) + var(--tray-h)) max(16px,env(safe-area-inset-left,0px))}
+  padding:calc(14px + var(--sa-top,env(safe-area-inset-top,0px))) max(16px,var(--sa-right,env(safe-area-inset-right,0px))) calc(14px + var(--sa-bottom,env(safe-area-inset-bottom,0px)) + var(--tray-h)) max(16px,var(--sa-left,env(safe-area-inset-left,0px)))}
 .cm-top{display:flex;justify-content:space-between;align-items:center;gap:10px;max-width:1000px;width:100%;margin:0 auto}
 .cm-top .t{font:800 18px var(--f-display);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm-prog{display:flex;gap:4px;max-width:1000px;width:100%;margin:10px auto 0}
@@ -116,7 +116,7 @@ h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:
 
 /* timer tray */
 .tray{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;
-  padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+  padding:10px max(16px,var(--sa-right,env(safe-area-inset-right,0px))) calc(10px + var(--sa-bottom,env(safe-area-inset-bottom,0px))) max(16px,var(--sa-left,env(safe-area-inset-left,0px)));pointer-events:none}
 .tmr{pointer-events:auto;display:flex;align-items:center;gap:10px;background:var(--ink);color:var(--bg);border-radius:999px;padding:8px 8px 8px 16px;box-shadow:0 6px 20px rgba(0,0,0,.25);max-width:100%}
 .tmr .l{font-size:13px;max-width:22ch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tmr .c{font:700 18px var(--f-mono);font-variant-numeric:tabular-nums}
@@ -178,7 +178,7 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .copyarea{display:none;width:100%;min-height:160px;font:14px/1.5 var(--f-mono);color:var(--ink);background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:10px}
 .copyarea.show{display:block}
 .shopgroup label{cursor:copy}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px) + var(--tray-h));z-index:70;background:var(--ink);color:var(--bg);font-weight:700;border-radius:999px;padding:10px 18px;max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--sa-bottom,env(safe-area-inset-bottom,0px)) + var(--tray-h));z-index:70;background:var(--ink);color:var(--bg);font-weight:700;border-radius:999px;padding:10px 18px;max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 20px rgba(0,0,0,.25)}
 .phead{display:flex;flex-wrap:wrap;gap:14px;align-items:end;justify-content:space-between}
 .phead h2{font-size:clamp(26px,4.2vw,38px);font-weight:800}
 .hint{margin:0;color:var(--muted);font-size:15px}.hint b{color:var(--flame)}
@@ -196,7 +196,7 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .pmthumb{width:52px;flex:none}.pmname{font:700 16px var(--f-display);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pmx{border:0;background:none;color:var(--muted);font-size:22px;line-height:1;width:34px;height:34px;border-radius:50%;flex:none}
 .pmx:hover{background:var(--panel);color:var(--hot)}
-.ptray{position:sticky;top:calc(12px + env(safe-area-inset-top,0px));background:var(--panel);border:1.5px solid var(--line);border-radius:18px;padding:12px;display:grid;gap:10px;max-height:calc(100vh - 40px);overflow:auto}
+.ptray{position:sticky;top:calc(12px + var(--sa-top,env(safe-area-inset-top,0px)));background:var(--panel);border:1.5px solid var(--line);border-radius:18px;padding:12px;display:grid;gap:10px;max-height:calc(100vh - 40px);overflow:auto}
 .ptray-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ptray-h b{font:800 17px var(--f-display)}.ptray-h .m{font-size:12px;color:var(--muted)}
 .ptray-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
 .tcard{display:grid;justify-items:center;text-align:center;gap:2px;padding:8px 6px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -213,7 +213,7 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
 @media (max-width:760px){
  .pgrid{grid-template-columns:1fr}
  .ptray{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:20;max-height:none;border-radius:18px 18px 0 0;border-width:1.5px 0 0;
-   padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));box-shadow:0 -8px 24px rgba(0,0,0,.12)}
+   padding:10px max(16px,var(--sa-right,env(safe-area-inset-right,0px))) calc(10px + var(--sa-bottom,env(safe-area-inset-bottom,0px))) max(16px,var(--sa-left,env(safe-area-inset-left,0px)));box-shadow:0 -8px 24px rgba(0,0,0,.12)}
  .ptray-list{display:flex;overflow-x:auto;gap:8px;padding-bottom:2px;scroll-snap-type:x proximity}
  .tcard{flex:0 0 108px;scroll-snap-align:start}.tthumb{width:62px}
  .planner{padding-bottom:190px}
@@ -367,12 +367,12 @@ h1,h2,h3{letter-spacing:-.02em}
 .vi{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 @media (max-width:760px){
- :root{--nav-h:calc(62px + env(safe-area-inset-bottom,0px))}
+ :root{--nav-h:calc(62px + var(--sa-bottom,env(safe-area-inset-bottom,0px)))}
  body{padding-bottom:calc(32px + var(--tray-h) + var(--nav-h))}
  /* the brand repeats on every view and its tagline truncates; each view's title leads instead */
  .top{display:none}
- body{padding-top:calc(20px + env(safe-area-inset-top,0px))}
- .views{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0;padding:6px 0 calc(6px + env(safe-area-inset-bottom,0px));
+ body{padding-top:calc(20px + var(--sa-top,env(safe-area-inset-top,0px)))}
+ .views{position:fixed;left:0;right:0;bottom:0;z-index:25;margin:0;padding:6px 0 calc(6px + var(--sa-bottom,env(safe-area-inset-bottom,0px)));
    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
    background:color-mix(in srgb,var(--bg) 92%,transparent);border-top:1px solid var(--line);
    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
@@ -408,6 +408,13 @@ h1,h2,h3{letter-spacing:-.02em}
  .ract .love{padding:6px 12px;font-size:13px}
  .boxtools{width:100%}.boxtools input{width:100%;flex:1 1 100%}
 }
+/* Sidebar button: shown only when HA has handed the page its bar (phones). */
+.hamenu-title,.hamenu-row{display:contents}
+.hamenu{display:none}
+:root.ha-menu .hamenu-title{display:flex;align-items:center;gap:12px;min-width:0}
+:root.ha-menu .hamenu-row{display:block;margin:0 0 14px}
+:root.ha-menu .hamenu{display:grid;flex:none;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:20px;cursor:pointer;color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.hamenu svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 </style>
 
 <div class="wrap">
@@ -789,12 +796,42 @@ document.addEventListener("click",async e=>{if(view()!=="shop")return;
 document.addEventListener("change",e=>{if(view()!=="shop"||!e.target.matches("[data-key]"))return;
   shopOp({op:"check",key:e.target.dataset.key,on:e.target.checked})});
 
+/* Inside Home Assistant on a phone, HA's own bar goes away and the page draws the
+   sidebar button itself. This is HA's app-frame protocol (ha-panel-app): ask for
+   its properties; when it says narrow, ask again with kioskMode (HA hides its bar)
+   and handleSafeArea (HA stops padding the frame and sends the notch sizes, so the
+   page paints its own colour behind the status bar). Wide screens keep HA's docked
+   sidebar. An HA that does not answer leaves everything exactly as it was. */
+const HAFRAME=(()=>{const inFrame=window.parent!==window,root=document.documentElement;let kiosk=false;
+  const post=m=>{try{window.parent.postMessage(m,"*")}catch(x){}};
+  const SIDES=["top","right","bottom","left"];
+  if(inFrame){
+    window.addEventListener("message",e=>{if(e.source!==window.parent)return;const d=e.data||{};if(d.type!=="home-assistant/properties")return;
+      if(d.narrow&&!kiosk){kiosk=true;post({type:"home-assistant/subscribe-properties",kioskMode:true,handleSafeArea:true});}
+      else if(!d.narrow&&kiosk){kiosk=false;post({type:"home-assistant/unsubscribe-properties"});post({type:"home-assistant/subscribe-properties"});}
+      const ins=d.safeAreaInsets||{};
+      SIDES.forEach(k=>{if(kiosk)root.style.setProperty("--sa-"+k,ins[k]||"0px");else root.style.removeProperty("--sa-"+k)});
+      root.classList.toggle("ha-menu",kiosk);});
+    post({type:"home-assistant/subscribe-properties"});
+  }
+  return{toggle:()=>post({type:"home-assistant/toggle-menu"})};})();
+const MENU_BTN='<button class="hamenu" type="button" data-hamenu aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>';
+/* The button goes beside the view's own title; a view with no title (the empty
+   week) gets it in a row of its own. Re-placed after every repaint of #main. */
+function placeMenu(){const m=$("#main");if(!m)return;
+  const hd=m.querySelector(".head");
+  const row=document.getElementById("hamenu-row");
+  if(hd){if(row)row.remove();if(hd.querySelector("[data-hamenu]"))return;
+    const t=hd.firstElementChild,w=document.createElement("div");w.className="hamenu-title";hd.insertBefore(w,t);w.insertAdjacentHTML("afterbegin",MENU_BTN);if(t)w.appendChild(t);}
+  else if(!row){m.insertAdjacentHTML("beforebegin",'<div id="hamenu-row" class="hamenu-row">'+MENU_BTN+'</div>');}}
+new MutationObserver(placeMenu).observe(document.getElementById("main"),{childList:true});
 function renderMain(){const v=view();v==="library"?renderLibrary():v==="plan"?renderPlan():v==="shop"?renderShop():renderCook()}
 function render(){const a=document.activeElement,id=a&&a.id&&a.matches("input")?a.id:null,pos=id?[a.selectionStart,a.selectionEnd]:null;
   renderNav();renderRail();renderMain();
   if(id){const n=document.getElementById(id);if(n){n.focus();try{n.setSelectionRange(pos[0],pos[1])}catch(x){}}}}
 
 document.addEventListener("click",async e=>{
+  if(e.target.closest("[data-hamenu]")){HAFRAME.toggle();return}
   const nv=e.target.closest("[data-view]");if(nv){location.hash=nv.dataset.view==="cook"?"":nv.dataset.view;if(nv.dataset.view==="cook")render();return}
   const go=e.target.closest("[data-go]");if(go){location.hash=go.dataset.go;return}
   const d=e.target.closest(".day");if(d){location.hash=d.dataset.id;return}

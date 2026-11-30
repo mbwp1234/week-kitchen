@@ -1,3 +1,6 @@
+## 0.4.0
+- On a phone inside the Home Assistant app, HA's own top bar goes away. A menu button beside each page's title opens the sidebar, and the page fills in behind the status bar. Tablets and computers keep HA's bar and sidebar.
+
 ## 0.3.0
 - New look shared with the other house apps: one font (Inter), cards drawn as fills instead of outlines, softer dark palette.
 - On phones the tabs move to a bottom bar with icons, and the brand header gives way to each view's own title.
