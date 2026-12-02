@@ -192,17 +192,50 @@ async function tick() {
 }
 
 /* ---------- sensor.week_kitchen_tonight: tonight's dinner for dashboards and briefs ---------- */
-function todayISO() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+/* "Today" is the HOUSE's day, not the container's. The app image runs in UTC, so a plain
+   new Date() rolled tonight over to tomorrow at 7 PM Eastern. HA's own time zone decides,
+   read once from /api/config; TZ in the environment (tests) or the system clock is the fallback. */
+let houseTZ = process.env.TZ || null, tzAsked = 0;
+async function houseZone() {
+  if (houseTZ || !HA_API || Date.now() - tzAsked < 600e3) return houseTZ;
+  tzAsked = Date.now();
+  try { const c = await (await ha("GET", "/config")).json(); if (c && c.time_zone) houseTZ = c.time_zone; }
+  catch (e) { console.error(new Date().toISOString(), "config", e.message); }
+  return houseTZ;
+}
+function isoIn(tz, ms) {
+  const d = new Date(ms == null ? Date.now() : ms);
+  if (tz) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d); } catch {} }
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+const addDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/* ---------- sensor.week_kitchen_tonight: tonight's dinner for dashboards and briefs ----------
+   Carries enough for a dashboard tile to draw the dish without asking the app anything:
+   the recipe's own `art`, whether it was made today, tomorrow's dish, and how many nights
+   of the plan fall in the next seven days (0 = nothing planned, a real answer). */
 let lastSensor = "", lastSensorAt = 0;
+async function dishFor(night) {
+  const r = night && ID.test(night.recipe) ? await readJSON(path.join(RECIPES, night.recipe + ".json")).catch(() => null) : null;
+  return r ? { r, info: { recipe: night.recipe, name: String(r.name || night.recipe).slice(0, 120), short: r.short || null,
+                          time: r.time || null, art: isObj(r.art) ? r.art : null } } : null;
+}
 async function pushTonight() {
   if (!HA_API || !TONIGHT_SENSOR || !existsSync(DATA_DIR)) return;
   try {
-    const week = await readJSON(WEEK).catch(() => null), today = todayISO();
-    const night = week && Array.isArray(week.nights) ? week.nights.find(n => n.iso === today) : null;
-    const r = night && ID.test(night.recipe) ? await readJSON(path.join(RECIPES, night.recipe + ".json")).catch(() => null) : null;
-    const body = { state: r ? String(r.name || night.recipe).slice(0, 250) : "Nothing planned",
-      attributes: { friendly_name: "Tonight's dinner", icon: "mdi:silverware-fork-knife", recipe: night ? night.recipe : null,
-                    short: r ? r.short || null : null, time: r ? r.time || null : null, date: today,
+    const tz = await houseZone(), today = isoIn(tz), tomorrow = addDays(today, 1), horizon = addDays(today, 7);
+    const week = await readJSON(WEEK).catch(() => null);
+    const nights = week && Array.isArray(week.nights) ? week.nights : [];
+    const tonight = await dishFor(nights.find(n => n && n.iso === today));
+    const next = await dishFor(nights.find(n => n && n.iso === tomorrow));
+    const planned = nights.filter(n => n && ID.test(n.recipe || "") && ISO_DAY.test(n.iso || "") && n.iso >= today && n.iso < horizon).length;
+    const t = tonight && tonight.info;
+    const body = { state: t ? t.name.slice(0, 250) : "Nothing planned",
+      attributes: { friendly_name: "Tonight's dinner", icon: "mdi:silverware-fork-knife", recipe: t ? t.recipe : null,
+                    short: t ? t.short : null, time: t ? t.time : null, art: t ? t.art : null,
+                    cooked: !!(tonight && tonight.r.lastCooked === today),
+                    tomorrow: next ? next.info : null, planned, date: today, time_zone: tz || null,
                     week: week && week.label || null } };
     const sig = JSON.stringify(body);
     // Re-post every 10 minutes even if unchanged: HA forgets an API-set state on restart.
@@ -288,6 +321,7 @@ async function handle(req, res) {
       return next;
     });
     if (!out) return send(res, 404, { error: "no_such_recipe" });
+    if ("lastCooked" in patch) pushTonight();   // "We made this" shows on the dashboard now, not in a minute
     return send(res, 200, { ok: true, rev: await revision() });
   }
   send(res, 404, { error: "not_found" });
