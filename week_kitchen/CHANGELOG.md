@@ -1,3 +1,6 @@
+## 0.5.1
+- Fix: the dinner sensor stopped updating in 0.5.0 (the app's date formatting depended on locale data the image does not ship).
+
 ## 0.5.0
 - Fix: "tonight" followed the app's UTC clock, so from early evening the dinner sensor already showed tomorrow's meal. It now uses Home Assistant's time zone.
 - `sensor.week_kitchen_tonight` carries what a dashboard tile needs to draw the dish: the recipe's `art`, `cooked` (made today), `tomorrow` (name, short, time, art) and `planned` (dated nights in the next seven days).

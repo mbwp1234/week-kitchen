@@ -205,7 +205,10 @@ async function houseZone() {
 }
 function isoIn(tz, ms) {
   const d = new Date(ms == null ? Date.now() : ms);
-  if (tz) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d); } catch {} }
+  // formatToParts, not format: the app image's Node has small ICU, where "en-CA" falls back
+  // to en-US and formats 12/01/2026 — an ISO date assembled from parts is locale-proof.
+  if (tz) { try { const p = {}; for (const x of new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d)) p[x.type] = x.value;
+    if (/^\d{4}$/.test(p.year) && /^\d{2}$/.test(p.month) && /^\d{2}$/.test(p.day)) return p.year + "-" + p.month + "-" + p.day; } catch {} }
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 }
 const addDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
