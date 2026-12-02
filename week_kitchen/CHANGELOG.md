@@ -1,3 +1,8 @@
+## 0.5.0
+- Fix: "tonight" followed the app's UTC clock, so from early evening the dinner sensor already showed tomorrow's meal. It now uses Home Assistant's time zone.
+- `sensor.week_kitchen_tonight` carries what a dashboard tile needs to draw the dish: the recipe's `art`, `cooked` (made today), `tomorrow` (name, short, time, art) and `planned` (dated nights in the next seven days).
+- Tapping "We made this" updates the sensor straight away.
+
 ## 0.4.0
 - On a phone inside the Home Assistant app, HA's own top bar goes away. A menu button beside each page's title opens the sidebar, and the page fills in behind the status bar. Tablets and computers keep HA's bar and sidebar.
 

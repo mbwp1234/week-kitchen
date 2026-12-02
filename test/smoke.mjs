@@ -151,10 +151,16 @@ try {
 
   // ---- timers: server-held, pushed through HA to whoever started them ----
   const calls = [];
-  const fake = http.createServer((q, res) => { let b = ""; q.on("data", c => b += c); q.on("end", () => { calls.push({ path: q.url, auth: q.headers.authorization, body: JSON.parse(b || "{}") }); res.end("[]"); }); });
+  const fake = http.createServer((q, res) => { let b = ""; q.on("data", c => b += c); q.on("end", () => { calls.push({ path: q.url, auth: q.headers.authorization, body: JSON.parse(b || "{}") }); res.end(q.url === "/config" ? JSON.stringify({ time_zone: "Pacific/Kiritimati" }) : "[]"); }); });
   await new Promise(ok => fake.listen(0, ok));
-  const today = (() => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
-  fs.writeFileSync(path.join(dir, "week.json"), JSON.stringify({ label: "T", start: today, nights: [{ recipe: "soup", day: "X", date: "X", iso: today }] }));
+  // The house's day comes from HA's time zone, never the container clock. Kiritimati is UTC+14,
+  // so its date differs from UTC's for half of every day and from this machine's for most of it.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Pacific/Kiritimati", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const tmrw = new Date(Date.parse(today + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
+  const far = new Date(Date.parse(today + "T12:00:00Z") + 9 * 864e5).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(dir, "recipes/stew.json"), JSON.stringify({ name: "Test Stew", short: "Stew", time: "45 min", art: { vessel: "pot", fill: "#A55" }, lastCooked: today }));
+  fs.writeFileSync(path.join(dir, "week.json"), JSON.stringify({ label: "T", start: today, nights: [{ recipe: "soup", day: "X", date: "X", iso: today },
+    { recipe: "stew", day: "Y", date: "Y", iso: tmrw }, { recipe: "soup", day: "Z", date: "Z", iso: far }, { recipe: "soup", day: "Any", date: "Batch", iso: null }] }));
   const P4 = PORT + 3, u4 = p => `http://127.0.0.1:${P4}${p}`;
   const boot4 = () => { const p = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(P4), INGRESS_ONLY: "0",
       HA_API: `http://127.0.0.1:${fake.address().port}`, HA_TOKEN: "tok", TIMER_NOTIFY: "alice=notify.mobile_app_a,mobile_app_all,bob=mobile_app_b,bad service" }, stdio: ["ignore", "pipe", "inherit"] });
@@ -174,6 +180,12 @@ try {
   check("push fires once, not every tick", pushes.length === 2);
   const sensor = calls.find(c => c.path === "/states/sensor.week_kitchen_tonight");
   check("tonight sensor posted with tonight's recipe", !!sensor && sensor.body.state === "Test Soup" && sensor.body.attributes.recipe === "soup");
+  const A = sensor ? sensor.body.attributes : {};
+  check("tonight is the house's date (HA time zone), not the container's", A.date === today && A.time_zone === "Pacific/Kiritimati");
+  check("tomorrow carries its dish and art", A.tomorrow && A.tomorrow.recipe === "stew" && A.tomorrow.time === "45 min" && A.tomorrow.art.vessel === "pot");
+  check("a recipe with no art sends null, not an empty object", A.art === null);
+  check("cooked is today's lastCooked only", A.cooked === false);
+  check("planned counts dated nights in the next 7 days, not batch or far ones", A.planned === 2);
   let st4 = (await T("GET", "/api/state")).body;
   check("rung timer reported as rung", st4.timers.length === 1 && st4.timers[0].rung > 0);
   srv4.kill(); srv4 = await boot4();
