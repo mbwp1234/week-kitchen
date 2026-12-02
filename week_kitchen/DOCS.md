@@ -26,6 +26,8 @@ A recipe: `name`, `short`, `serves`, `time`, `gear`, `ing[]`, `steps[]` (`h` tit
 text, `heat` H/MH/M/ML/L/OFF/O350/O400/O425, `hint` (optional line under the heat gauge, for this step only), `t` timer seconds, `kid` true for the "scoop a
 portion" step), plus optional `kid` (note), `warn`, `leftovers`, `art`, `loved`, `lastCooked`.
 
+`art` is drawn by `www/dish.js` (shapes in `SHAPE`, whole-plate pictures in `HEROES`). Add new shapes there: the page and the dashboard sensors both draw from that one file.
+
 The page may only change `loved` and `lastCooked` on a recipe, and may rewrite `week.json`.
 Recipe content is edited in the files. Changes made to the files show up within a few seconds.
 

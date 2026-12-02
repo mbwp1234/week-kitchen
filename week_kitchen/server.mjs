@@ -11,6 +11,7 @@ import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 function options() {
@@ -52,6 +53,16 @@ const TIMER_NOTIFY = (process.env.TIMER_NOTIFY ? process.env.TIMER_NOTIFY.split(
 const TONIGHT_SENSOR = OPT.tonight_sensor === false || process.env.TONIGHT_SENSOR === "0" ? null : "sensor.week_kitchen_tonight";
 
 const PAGE = readFileSync(path.join(HERE, "www", "index.html"));
+const DISH_JS = readFileSync(path.join(HERE, "www", "dish.js"));
+// The page's own dish renderer, run here too, so the dashboard sensors carry the exact
+// picture the app draws. A new shape in dish.js needs no other change anywhere.
+const DISH = (() => {
+  try {
+    const ctx = vm.createContext({ esc: s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])) });
+    vm.runInContext(DISH_JS.toString("utf8"), ctx, { filename: "dish.js", timeout: 2000 });
+    return typeof ctx.dish === "function" ? ctx.dish : null;
+  } catch (e) { console.error("dish.js", e.message); return null; }
+})();
 
 async function readJSON(file) {
   try { return JSON.parse(await fs.readFile(file, "utf8")); }
@@ -102,6 +113,7 @@ async function loadRecipes() {
 
 async function state() {
   if (!existsSync(DATA_DIR)) return { ok: false, error: "data_dir_missing", dataDir: DATA_DIR };
+  await rollWeek().catch(e => console.error("roll", e.message));
   const { recipes, bad } = await loadRecipes();
   return { ok: true, rev: await revision(), weekRev: await tag(WEEK), now: Date.now(), recipes,
            week: await readJSON(WEEK), shop: await readJSON(SHOP).catch(() => null),
@@ -191,7 +203,6 @@ async function tick() {
   if (dirty) await serial(saveTimers).catch(e => console.error("timers", e.message));
 }
 
-/* ---------- sensor.week_kitchen_tonight: tonight's dinner for dashboards and briefs ---------- */
 /* "Today" is the HOUSE's day, not the container's. The app image runs in UTC, so a plain
    new Date() rolled tonight over to tomorrow at 7 PM Eastern. HA's own time zone decides,
    read once from /api/config; TZ in the environment (tests) or the system clock is the fallback. */
@@ -214,37 +225,88 @@ function isoIn(tz, ms) {
 const addDays = (iso, n) => new Date(Date.parse(iso + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/* ---------- sensor.week_kitchen_tonight: tonight's dinner for dashboards and briefs ----------
-   Carries enough for a dashboard tile to draw the dish without asking the app anything:
-   the recipe's own `art`, whether it was made today, tomorrow's dish, and how many nights
-   of the plan fall in the next seven days (0 = nothing planned, a real answer). */
-let lastSensor = "", lastSensorAt = 0;
-async function dishFor(night) {
+function dishSvg(r, uid) {
+  if (!DISH || !r || !isObj(r.art)) return null;
+  try { const svg = DISH(r, { uid }); return typeof svg === "string" && svg.length < 14000 ? svg.replace(/\s*\n\s*/g, " ") : null; }
+  catch (e) { console.error("dish", r.id, e.message); return null; }
+}
+
+/* ---------- a finished week moves forward ----------
+   The planner edits the week it has. Plan on Sunday night without "Start a new week" and the
+   meals land on LAST week's dates: the page lists them as the plan (it shows days, not dates),
+   while anything matching by date (tonight, the dashboard) finds nothing. So once a week's
+   seven days are over, its dated nights move forward by whole weeks onto the same weekdays,
+   and the shopping list's week key moves with it so its ticks survive. Written to the files,
+   once, by the one writer, so the page, the sensors and the list never disagree. */
+const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const utcDay = iso => new Date(iso + "T12:00:00Z");
+function rolled(week, today) {
+  if (!isObj(week) || !ISO_DAY.test(week.start || "") || !Array.isArray(week.nights)) return null;
+  const k = Math.floor((utcDay(today) - utcDay(week.start)) / (7 * 864e5));
+  if (k < 1) return null;
+  const start = addDays(week.start, 7 * k), d0 = utcDay(start);
+  const nights = week.nights.map(n => {
+    if (!isObj(n) || !ISO_DAY.test(n.iso || "")) return n;
+    const iso = addDays(n.iso, 7 * k), d = utcDay(iso);
+    return { ...n, iso, day: DOW[d.getUTCDay()], date: MONS[d.getUTCMonth()] + " " + d.getUTCDate() };
+  });
+  return { ...week, label: "Week of " + MONS[d0.getUTCMonth()] + " " + d0.getUTCDate(), start, nights, rolledFrom: week.start };
+}
+async function rollWeek() {
+  if (!existsSync(DATA_DIR)) return false;
+  const today = isoIn(await houseZone());
+  return serial(async () => {
+    const week = await readJSON(WEEK).catch(() => null), next = rolled(week, today);
+    if (!next) return false;
+    await writeJSON(WEEK, next);
+    const shop = await readJSON(SHOP).catch(() => null);
+    if (isObj(shop) && shop.week === week.start) await writeJSON(SHOP, { ...shop, week: next.start });
+    console.log(new Date().toISOString(), "week", week.start, "->", next.start);
+    return true;
+  });
+}
+
+/* ---------- the dinner sensors, for dashboards and briefs ----------
+   sensor.week_kitchen_tonight and sensor.week_kitchen_tomorrow, each carrying its dish as
+   finished SVG (`svg`) drawn by dish.js — one picture per sensor, so neither nears HA's
+   16 KB attribute limit. Tonight also says whether it was made today and how many nights of
+   the plan fall in the next seven days (0 = nothing planned, a real answer). */
+const TOMORROW_SENSOR = TONIGHT_SENSOR ? "sensor.week_kitchen_tomorrow" : null;
+const lastPush = {};
+async function dishFor(night, uid) {
   const r = night && ID.test(night.recipe) ? await readJSON(path.join(RECIPES, night.recipe + ".json")).catch(() => null) : null;
-  return r ? { r, info: { recipe: night.recipe, name: String(r.name || night.recipe).slice(0, 120), short: r.short || null,
-                          time: r.time || null, art: isObj(r.art) ? r.art : null } } : null;
+  if (!r) return null;
+  r.id = night.recipe;
+  return { r, info: { recipe: night.recipe, name: String(r.name || night.recipe).slice(0, 120), short: r.short || null,
+                      time: r.time || null, svg: dishSvg(r, uid) } };
+}
+async function post(entity, body) {
+  const sig = JSON.stringify(body), last = lastPush[entity];
+  // Re-post every 10 minutes even if unchanged: HA forgets an API-set state on restart.
+  if (last && last.sig === sig && Date.now() - last.at < 600e3) return;
+  await ha("POST", "/states/" + entity, body);
+  lastPush[entity] = { sig, at: Date.now() };
 }
 async function pushTonight() {
   if (!HA_API || !TONIGHT_SENSOR || !existsSync(DATA_DIR)) return;
   try {
+    await rollWeek().catch(e => console.error("roll", e.message));
     const tz = await houseZone(), today = isoIn(tz), tomorrow = addDays(today, 1), horizon = addDays(today, 7);
     const week = await readJSON(WEEK).catch(() => null);
     const nights = week && Array.isArray(week.nights) ? week.nights : [];
-    const tonight = await dishFor(nights.find(n => n && n.iso === today));
-    const next = await dishFor(nights.find(n => n && n.iso === tomorrow));
+    const tonight = await dishFor(nights.find(n => n && n.iso === today), "wkd-tonight");
+    const next = await dishFor(nights.find(n => n && n.iso === tomorrow), "wkd-tomorrow");
     const planned = nights.filter(n => n && ID.test(n.recipe || "") && ISO_DAY.test(n.iso || "") && n.iso >= today && n.iso < horizon).length;
-    const t = tonight && tonight.info;
-    const body = { state: t ? t.name.slice(0, 250) : "Nothing planned",
+    const t = tonight && tonight.info, m = next && next.info;
+    await post(TONIGHT_SENSOR, { state: t ? t.name.slice(0, 250) : "Nothing planned",
       attributes: { friendly_name: "Tonight's dinner", icon: "mdi:silverware-fork-knife", recipe: t ? t.recipe : null,
-                    short: t ? t.short : null, time: t ? t.time : null, art: t ? t.art : null,
+                    short: t ? t.short : null, time: t ? t.time : null, svg: t ? t.svg : null,
                     cooked: !!(tonight && tonight.r.lastCooked === today),
-                    tomorrow: next ? next.info : null, planned, date: today, time_zone: tz || null,
-                    week: week && week.label || null } };
-    const sig = JSON.stringify(body);
-    // Re-post every 10 minutes even if unchanged: HA forgets an API-set state on restart.
-    if (sig === lastSensor && Date.now() - lastSensorAt < 600e3) return;
-    await ha("POST", "/states/" + TONIGHT_SENSOR, body);
-    lastSensor = sig; lastSensorAt = Date.now();
+                    tomorrow: m ? { recipe: m.recipe, name: m.name, short: m.short, time: m.time } : null,
+                    planned, date: today, time_zone: tz || null, week: week && week.label || null } });
+    await post(TOMORROW_SENSOR, { state: m ? m.name.slice(0, 250) : "Nothing planned",
+      attributes: { friendly_name: "Tomorrow's dinner", icon: "mdi:silverware-fork-knife", recipe: m ? m.recipe : null,
+                    short: m ? m.short : null, time: m ? m.time : null, svg: m ? m.svg : null, date: tomorrow } });
   } catch (e) { console.error(new Date().toISOString(), "sensor", e.message); }
 }
 
@@ -255,6 +317,7 @@ async function handle(req, res) {
   const p = url.pathname.replace(/\/+$/, "") || "/";
 
   if (req.method === "GET" && (p === "/" || p === "/index.html")) return send(res, 200, PAGE, "text/html; charset=utf-8");
+  if (req.method === "GET" && p === "/dish.js") return send(res, 200, DISH_JS, "text/javascript; charset=utf-8");
   if (req.method === "GET" && p === "/api/rev") return send(res, 200, { rev: existsSync(DATA_DIR) ? await revision() : null, now: Date.now() });
   if (req.method === "GET" && p === "/api/state") return send(res, 200, await state());
   if (req.method !== "GET" && !existsSync(DATA_DIR)) return send(res, 503, { error: "data_dir_missing" });

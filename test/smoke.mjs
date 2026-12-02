@@ -182,8 +182,11 @@ try {
   check("tonight sensor posted with tonight's recipe", !!sensor && sensor.body.state === "Test Soup" && sensor.body.attributes.recipe === "soup");
   const A = sensor ? sensor.body.attributes : {};
   check("tonight is the house's date (HA time zone), not the container's", A.date === today && A.time_zone === "Pacific/Kiritimati");
-  check("tomorrow carries its dish and art", A.tomorrow && A.tomorrow.recipe === "stew" && A.tomorrow.time === "45 min" && A.tomorrow.art.vessel === "pot");
-  check("a recipe with no art sends null, not an empty object", A.art === null);
+  check("tonight names tomorrow's dish", A.tomorrow && A.tomorrow.recipe === "stew" && A.tomorrow.time === "45 min" && !("svg" in A.tomorrow));
+  check("a recipe with no art sends no picture, not an empty one", A.svg === null);
+  const tm = calls.find(c => c.path === "/states/sensor.week_kitchen_tomorrow"), TA = tm ? tm.body.attributes : {};
+  check("tomorrow's sensor carries the dish drawn by dish.js", tm && tm.body.state === "Test Stew" && /^<svg class="dish-svg"/.test(TA.svg || "")
+    && /clipPath id="wkd-tomorrow"/.test(TA.svg) && TA.svg.length < 14000 && !/\n/.test(TA.svg));
   check("cooked is today's lastCooked only", A.cooked === false);
   check("planned counts dated nights in the next 7 days, not batch or far ones", A.planned === 2);
   let st4 = (await T("GET", "/api/state")).body;
@@ -197,6 +200,20 @@ try {
   check("timer dismissed", r.status === 200 && r.body.timers.length === 0);
   check("dismissing unknown timer is 404", (await T("DELETE", "/api/timers/0123456789")).status === 404);
   check("rung push cleared from the lock screen", calls.some(c => c.body.message === "clear_notification" && c.body.data.tag === "wk-" + tid));
+  // ---- a finished week moves forward onto the same weekdays, with its shopping list ----
+  const old = new Date(Date.parse(today + "T12:00:00Z") - 15 * 864e5).toISOString().slice(0, 10);   // a week that ended last week
+  const oldNight = new Date(Date.parse(old + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(dir, "week.json"), JSON.stringify({ label: "Old", start: old, nights: [{ recipe: "soup", day: "X", date: "X", iso: oldNight }, { recipe: "stew", day: "Any", date: "Batch", iso: null }] }));
+  fs.writeFileSync(path.join(dir, "shop.json"), JSON.stringify({ week: old, pick: {}, checks: ["a"] }));
+  const wk = (await T("GET", "/api/state")).body.week, shop5 = JSON.parse(fs.readFileSync(path.join(dir, "shop.json")));
+  const want = new Date(Date.parse(oldNight + "T12:00:00Z") + 14 * 864e5);
+  check("a finished week rolls forward by whole weeks", wk.start === new Date(Date.parse(old + "T12:00:00Z") + 14 * 864e5).toISOString().slice(0, 10)
+    && wk.nights[0].iso === want.toISOString().slice(0, 10) && wk.nights[0].day === ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][want.getUTCDay()] && wk.rolledFrom === old);
+  check("batch nights stay batch when the week rolls", wk.nights[1].iso === null && wk.nights[1].date === "Batch");
+  check("the shopping list's ticks move with the week", shop5.week === wk.start && shop5.checks[0] === "a");
+  check("a current week is left alone", (await T("GET", "/api/state")).body.week.start === wk.start);
+  const pg = await fetch(u4("/")).then(r => r.text()), dj = await fetch(u4("/dish.js"));
+  check("the page loads the shared dish renderer", /<script src="dish.js"><\/script>/.test(pg) && dj.status === 200 && /function dish\(/.test(await dj.text()));
   srv4.kill(); fake.close();
 
   const srv3 = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT + 2) }, stdio: ["ignore", "pipe", "inherit"] });

@@ -1,3 +1,8 @@
+## 0.6.0
+- Dish art lives in `www/dish.js`, shared by the page and the server. The dashboard sensors now carry the finished picture (`svg`), so a new meal's art shows on the dashboard with no other change.
+- New `sensor.week_kitchen_tomorrow` (tomorrow's dish and picture). `sensor.week_kitchen_tonight` drops `art` for `svg`.
+- A week whose seven days are over moves forward onto the same weekdays, shopping list included. Planning on Sunday without "Start a new week" used to leave the meals on last week's dates, so "tonight" found nothing.
+
 ## 0.5.1
 - Fix: the dinner sensor stopped updating in 0.5.0 (the app's date formatting depended on locale data the image does not ship).
 
