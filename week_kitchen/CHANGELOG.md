@@ -1,3 +1,6 @@
+## 0.7.0
+- On phones the tab bar is the floating house dock that every house app shares with Skylight. A Home button leads it and goes back to Skylight in the same Home Assistant window.
+
 ## 0.6.0
 - Dish art lives in `www/dish.js`, shared by the page and the server. The dashboard sensors now carry the finished picture (`svg`), so a new meal's art shows on the dashboard with no other change.
 - New `sensor.week_kitchen_tomorrow` (tomorrow's dish and picture). `sensor.week_kitchen_tonight` drops `art` for `svg`.
