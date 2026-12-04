@@ -426,12 +426,18 @@ h1,h2,h3{letter-spacing:-.02em}
 :root.ha-menu .hamenu-title{display:flex;align-items:center;gap:12px;min-width:0}
 :root.ha-menu .hamenu-row{display:block;margin:0 0 14px}
 :root.ha-menu .hamenu{display:grid;flex:none;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:20px;cursor:pointer;color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+/* Wide (HA's sidebar always hidden): the button leads the masthead, and the
+   per-view copies stay out. The masthead is hidden on phones, so there the
+   per-view copies are the only ones. */
+:root.ha-menu .top-l>.hamenu{align-self:center}
+@media (min-width:761px){#main .hamenu,.hamenu-row{display:none!important}}
 .hamenu svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 </style>
 
 <div class="wrap">
   <header class="top">
     <div class="top-l">
+      <button class="hamenu" type="button" data-hamenu aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="mascot" id="mascot" aria-hidden="true"></div>
       <div>
         <div class="eyebrow" id="weekLabel"></div>
@@ -814,14 +820,21 @@ document.addEventListener("change",e=>{if(view()!=="shop"||!e.target.matches("[d
    its properties; when it says narrow, ask again with kioskMode (HA hides its bar)
    and handleSafeArea (HA stops padding the frame and sends the notch sizes, so the
    page paints its own colour behind the status bar). Wide screens keep HA's docked
-   sidebar. An HA that does not answer leaves everything exactly as it was. */
+   sidebar, unless HA is set to "Always hide the sidebar" (per browser; HA keeps it
+   in this origin's localStorage): then the sidebar is a drawer at every width and
+   the page draws the button there too, as the house's other apps do.
+   An HA that does not answer leaves everything exactly as it was. */
 const HAFRAME=(()=>{const inFrame=window.parent!==window,root=document.documentElement;let kiosk=false;
   const post=m=>{try{window.parent.postMessage(m,"*")}catch(x){}};
   const SIDES=["top","right","bottom","left"];
+  const sbHidden=()=>{try{return JSON.parse(localStorage.getItem("dockedSidebar"))==="always_hidden"}catch(x){return false}};
+  let narrow=false;
+  const want=on=>{if(on&&!kiosk){kiosk=true;post({type:"home-assistant/subscribe-properties",kioskMode:true,handleSafeArea:true});}
+      else if(!on&&kiosk){kiosk=false;post({type:"home-assistant/unsubscribe-properties"});post({type:"home-assistant/subscribe-properties"});}};
   if(inFrame){
+    window.addEventListener("storage",e=>{if(e.key==="dockedSidebar")want(narrow||sbHidden())});
     window.addEventListener("message",e=>{if(e.source!==window.parent)return;const d=e.data||{};if(d.type!=="home-assistant/properties")return;
-      if(d.narrow&&!kiosk){kiosk=true;post({type:"home-assistant/subscribe-properties",kioskMode:true,handleSafeArea:true});}
-      else if(!d.narrow&&kiosk){kiosk=false;post({type:"home-assistant/unsubscribe-properties"});post({type:"home-assistant/subscribe-properties"});}
+      narrow=!!d.narrow;want(narrow||sbHidden());
       const ins=d.safeAreaInsets||{};
       SIDES.forEach(k=>{if(kiosk)root.style.setProperty("--sa-"+k,ins[k]||"0px");else root.style.removeProperty("--sa-"+k)});
       root.classList.toggle("ha-menu",kiosk);});
