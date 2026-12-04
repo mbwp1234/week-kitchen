@@ -22,7 +22,9 @@ check("page no longer asks for window.claude", !page.includes("window.claude"));
 check("page fetches relative URLs (ingress prefix)", !/fetch\("\//.test(page));
 // Backticks in raw <style> text would end the surrounding template literals in the script.
 check("asks HA for its properties when framed", page.includes('post({type:"home-assistant/subscribe-properties"})'));
-check("asks for kiosk + own safe area only when HA says narrow", /if\(d\.narrow&&!kiosk\)\{kiosk=true;post\(\{type:"home-assistant\/subscribe-properties",kioskMode:true,handleSafeArea:true\}\)/.test(page));
+check("asks for kiosk + own safe area when HA says narrow", /if\(on&&!kiosk\)\{kiosk=true;post\(\{type:"home-assistant\/subscribe-properties",kioskMode:true,handleSafeArea:true\}\)/.test(page) && page.includes("narrow=!!d.narrow;want(narrow||sbHidden());"));
+check("...or when HA always hides its sidebar (read from HA's own localStorage key)", page.includes('JSON.parse(localStorage.getItem("dockedSidebar"))==="always_hidden"') && page.includes('if(e.key==="dockedSidebar")want(narrow||sbHidden())'));
+check("on a wide screen the button leads the masthead, and the per-view copies stay out", /<div class="top-l">\s*<button class="hamenu" type="button" data-hamenu/.test(page) && page.includes("@media (min-width:761px){#main .hamenu,.hamenu-row{display:none!important}}"));
 check("hands the bar back on a wide screen", page.includes('post({type:"home-assistant/unsubscribe-properties"})'));
 check("menu button is wired to HA's toggle", page.includes('if(e.target.closest("[data-hamenu]")){HAFRAME.toggle();return}') && page.includes('{type:"home-assistant/toggle-menu"}'));
 check("menu button is hidden unless HA handed over its bar", /\.hamenu\{display:none\}/.test(page) && /:root\.ha-menu \.hamenu\{display:grid/.test(page));
