@@ -161,10 +161,19 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .rcard h3{font-size:18px}
 .rcard .m,.nm{font-size:13px;color:var(--muted)}
 .inweek{color:var(--kid);font-weight:700}
-.ract{display:flex;gap:8px;justify-content:space-between}
+.ract{display:flex;gap:8px;justify-content:flex-end}
+.rcard{position:relative}
+.rlove{position:absolute;top:8px;right:8px;z-index:1}
+.rlove .love{width:34px;height:34px;padding:0;justify-content:center;border-radius:50%;background:color-mix(in srgb,var(--panel) 88%,transparent)}
+.rlove .love span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.rlove .love svg{width:18px;height:18px}
 .planner,.shop{display:grid;gap:14px}
 .shop .card h3 small{font:500 12px var(--f-mono);color:var(--muted)}
 .mealpick{display:flex;flex-wrap:wrap;gap:8px}
+.mealpick.row{flex-wrap:nowrap;gap:6px}
+.mealpick.row .mp{flex:1 1 0;min-width:0;max-width:72px;padding:5px;justify-content:center}
+.mealpick.row .mpthumb{width:100%}
+.unchk{justify-self:center;opacity:.8}
 .mp{display:flex;align-items:center;gap:8px;text-align:left;border:2px solid var(--line);background:var(--bg);border-radius:14px;padding:6px 12px 6px 6px;font-size:14px;line-height:1.25;color:var(--muted)}
 .mp b{color:var(--ink);font:800 14px var(--f-display)}
 .mpthumb{width:46px;flex:none;filter:grayscale(1);opacity:.5}
@@ -197,7 +206,7 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .pmx{border:0;background:none;color:var(--muted);font-size:22px;line-height:1;width:34px;height:34px;border-radius:50%;flex:none}
 .pmx:hover{background:var(--panel);color:var(--hot)}
 .ptray{position:sticky;top:calc(12px + var(--sa-top,env(safe-area-inset-top,0px)));background:var(--panel);border:1.5px solid var(--line);border-radius:18px;padding:12px;display:grid;gap:10px;max-height:calc(100vh - 40px);overflow:auto}
-.ptray-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.ptray-h b{font:800 17px var(--f-display)}.ptray-h .m{font-size:12px;color:var(--muted)}
+.ptray-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;width:100%;cursor:default}.ptray-h b{font:800 17px var(--f-display)}.ptray-h .m{font-size:12px;color:var(--muted)}
 .ptray-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
 .tcard{display:grid;justify-items:center;text-align:center;gap:2px;padding:8px 6px;border:1.5px solid var(--line);border-radius:14px;background:var(--bg);cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .tcard:hover{border-color:var(--flame)}
@@ -217,6 +226,11 @@ body.dragging{cursor:grabbing;-webkit-user-select:none;user-select:none}
  .ptray-list{display:flex;overflow-x:auto;gap:8px;padding-bottom:2px;scroll-snap-type:x proximity}
  .tcard{flex:0 0 108px;scroll-snap-align:start}.tthumb{width:62px}
  .planner{padding-bottom:190px}
+ .ptray-h{cursor:pointer;position:relative;padding-top:8px}
+ .ptray-h::before{content:"";position:absolute;left:50%;top:-4px;width:36px;height:4px;margin-left:-18px;border-radius:2px;background:color-mix(in srgb,var(--ink) 18%,transparent)}
+ .ptray.fold{max-height:58px;overflow:hidden}
+ .ptray.fold .ptray-list{visibility:hidden}
+ .planner:has(.ptray.fold){padding-bottom:70px}
 }
 
 /* ---------- cute kitchen animations ---------- */
@@ -305,7 +319,7 @@ svg *{transform-box:fill-box}
  .rail::-webkit-scrollbar{display:none}
  .day{flex:0 0 128px;scroll-snap-align:start;padding:8px 10px;grid-template-columns:minmax(0,1fr);gap:2px;border-radius:12px}
  .day .thumb,.day .m{display:none}
- .day .n{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .day .n{font-size:15px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
  .day .d{font-size:11px}
  /* cook mode: what you need with wet hands goes first; the cartoon goes */
  /* timers: one slim row each, soonest first, so three of them don't bury the recipe */
@@ -395,6 +409,7 @@ h1,h2,h3{letter-spacing:-.02em}
  .toast{bottom:calc(20px + var(--nav-h) + var(--tray-h))}
  body:has(.cm) .tray{bottom:0}
  .planner{padding-bottom:calc(190px + var(--nav-h))}
+ .planner:has(.ptray.fold){padding-bottom:calc(70px + var(--nav-h))}
 
  /* Tonight: one card, the dish on top, the action full width under it */
  .recipe .head{background:var(--panel);border-radius:24px;padding:0 0 16px;overflow:hidden;gap:14px}
@@ -415,9 +430,8 @@ h1,h2,h3{letter-spacing:-.02em}
  .rcard h3{font-size:15px;line-height:1.25}
  .rcard .facts{font-size:12px;gap:2px 8px}
  .rcard .m{font-size:12px}
- .ract{padding:0 12px 12px}
- .ract .pill{display:none}
- .ract .love{padding:6px 12px;font-size:13px}
+ .ract{display:none}
+ .rcard .rbody{padding-bottom:12px}
  .boxtools{width:100%}.boxtools input{width:100%;flex:1 1 100%}
 }
 /* Sidebar button: shown only when HA has handed the page its bar (phones). */
@@ -448,7 +462,6 @@ h1,h2,h3{letter-spacing:-.02em}
   <nav class="views" aria-label="Sections"><button class="home" type="button" data-home><span class="orb" aria-hidden="true"></span><span class="sm">Home</span></button><button data-view="cook"><svg class="vi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-16 0zM9 7c0-1.5 1-2 1-3.5M14 7c0-1.5 1-2 1-3.5"/></svg><span class="lg">This week</span><span class="sm">Tonight</span></button><button data-view="library"><svg class="vi" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg><span class="lg">Recipe box</span><span class="sm">Recipes</span></button><button data-view="plan"><svg class="vi" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span class="lg">Plan a week</span><span class="sm">Plan</span></button><button data-view="shop"><svg class="vi" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2l2 11h10l2-8H7"/><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg><span class="lg">Shopping list</span><span class="sm">Shop</span></button></nav>
   <nav class="rail" id="rail" aria-label="Recipes this week"></nav>
   <main id="main"></main>
-  <p class="foot">Your place in a recipe is saved on this device. The plan, shopping list and timers are shared.</p>
 </div>
 <div class="tray" id="tray" aria-live="polite"></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
@@ -568,11 +581,11 @@ function renderLibrary(){
     <div class="boxtools"><input id="boxSearch" type="search" placeholder="Search recipes or ingredients" value="${esc(boxQ)}" aria-label="Search recipes">
      <div class="seg" role="group" aria-label="Filter"><button data-filter="all" aria-pressed="${boxFilter==="all"}">All</button><button data-filter="loved" aria-pressed="${boxFilter==="loved"}">Loved</button></div></div></div>
    <div class="grid">${list.map(r=>`<article class="rcard">
-     <button class="rart" data-open="${esc(r.id)}" aria-label="Open ${esc(r.name)}">${dish(r)}</button>
+     <button class="rart" data-open="${esc(r.id)}" aria-label="Open ${esc(r.name)}">${dish(r)}</button><span class="rlove">${loveBtn(r.id)}</span>
      <div class="rbody"><h3>${esc(r.name)}</h3>
       <div class="facts"><span><b>${esc(r.time)}</b></span><span>Serves <b>${r.serves}</b></span></div>
-      <div class="m">${ago(r.lastCooked)}${inWeek.has(r.id)?' · <span class="inweek">On this week</span>':""}</div></div>
-     <div class="ract">${loveBtn(r.id)}<button class="pill" data-open="${esc(r.id)}">Open</button></div></article>`).join("")||
+      ${r.lastCooked||inWeek.has(r.id)?`<div class="m">${[r.lastCooked?ago(r.lastCooked):"",inWeek.has(r.id)?'<span class="inweek">On this week</span>':""].filter(Boolean).join(" · ")}</div>`:""}</div>
+     <div class="ract"><button class="pill" data-open="${esc(r.id)}">Open</button></div></article>`).join("")||
      `<p class="m">${boxFilter==="loved"?"No loved recipes yet. Tap the heart on any recipe to save it here.":"No recipes match that search."}</p>`}</div>
    <p class="foot">Recipes, loves and the week plan are saved as files in the app's data folder.</p></section>`;
   const s=$("#boxSearch");s.oninput=()=>{boxQ=s.value;const pos=s.selectionStart;renderLibrary();const n=$("#boxSearch");n.focus();n.setSelectionRange(pos,pos)};
@@ -637,8 +650,7 @@ function renderPlan(){
     <div class="head-actions">${confirmNew
       ?`<span class="m">Clear this plan and start ${esc(weekLabel(nextWeekStart()))}?</span><button class="cook" id="newYes">Yes, start fresh</button><button class="pill" id="newNo">Cancel</button>`
       :`<button class="pill" id="suggestOne">Pick one for me</button><button class="pill" id="newWeek">Start a new week</button>`}</div></div>
-   <p class="hint">${armed?`<b>Now tap a day</b> to put ${esc(LIB[armed.id]?.short||"it")} there. <button class="linkbtn" id="unarm">Cancel</button>`
-     :`Drag a recipe onto a day, or tap a recipe and then tap a day. On iPad, press and hold to drag.`}</p>
+   ${armed?`<p class="hint"><b>Now tap a day</b> to put ${esc(LIB[armed.id]?.short||"it")} there. <button class="linkbtn" id="unarm">Cancel</button></p>`:""}
    <div class="pgrid">
     <ol class="pdays">${plan.days.map((id,i)=>{const d=dayDate(i),iso=isoOf(d);
       return`<li class="pslot ${id?"":"open"} ${armed?"target":""}" data-slot="${i}">
@@ -646,12 +658,16 @@ function renderPlan(){
         <div class="pfill">${id?mealChip(id,i):`<span class="pempty">${armed?"Tap to place here":"Leftovers or night off"}</span>`}</div></li>`}).join("")}
      <li class="pslot batch ${armed?"target":""}" data-slot="batch"><div class="pday"><b>Anytime</b><span>Batch cooks</span></div>
       <div class="pfill wrapfill">${plan.batch.map(id=>mealChip(id,"batch")).join("")||`<span class="pempty">${armed?"Tap to place here":"Freezer meals, breakfasts"}</span>`}</div></li></ol>
-    <aside class="ptray" data-tray="1"><div class="ptray-h"><b>Recipe box</b><span class="m">${all.length} recipes · loved first</span></div>
+    <aside class="ptray${trayOpen?"":" fold"}" data-tray="1"><button class="ptray-h" type="button" aria-expanded="${trayOpen}"><b>Recipe box</b><span class="m">${all.length} recipes · loved first</span></button>
      <div class="ptray-list">${all.map(r=>`<div class="tcard ${used.has(r.id)?"used":""} ${armed&&armed.id===r.id&&armed.from==null?"armed":""}" data-drag="${esc(r.id)}">
        <span class="tthumb">${dish(r)}</span><span class="tname">${r.loved?'<i class="lv" aria-label="Loved">♥</i>':""}${esc(r.short||r.name)}</span>
        <span class="tmeta">${used.has(r.id)?"✓ On the plan":esc(r.time)}</span></div>`).join("")}</div></aside>
    </div></section>`;
 }
+/* The tray is a handle on a phone (2026-12-05): folded, the week is the page. */
+let trayOpen=false;
+document.addEventListener("click",e=>{if(view()!=="plan")return;const h=e.target.closest(".ptray-h");if(!h)return;
+  trayOpen=!trayOpen;const t=h.closest(".ptray");t.classList.toggle("fold",!trayOpen);h.setAttribute("aria-expanded",trayOpen)});
 function nextWeekStart(){const s=parseISO(plan.start);s.setDate(s.getDate()+7);return parseISO(todayISO())>s?todayISO():isoOf(s)}
 
 /* pointer drag: mouse starts on move, touch after a short hold */
@@ -787,14 +803,15 @@ function renderShop(){
   const armedClear=Date.now()-clearArm<3000;
   $("#main").innerHTML=`<section class="shop">
    <div class="phead"><div><div class="eyebrow">Shopping list · ${esc(WEEKDOC&&WEEKDOC.label||"This week")}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
-    <div class="head-actions"><button class="cook" id="copyList">Copy list</button><button class="pill" id="clearChecks">${armedClear?"Tap again to uncheck all":"Uncheck all"}</button></div></div>
-   <div class="card"><h3>Shop for these meals <small>tap to include or skip</small></h3>
-    <div class="mealpick">${R.map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}">
-      <span class="mpthumb">${dish(r)}</span><span><b>${esc(r.day)}${r.date&&r.day!=="Any"?" "+esc(r.date):""}</b><br>${esc(r.short||r.name)}</span></button>`).join("")}</div></div>
+    <div class="head-actions"><button class="cook" id="copyList">Copy list</button></div></div>
    ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
        <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
-     :`<div class="card"><p class="m">Pick at least one meal above to build the list.</p></div>`}
+     :`<div class="card"><p class="m">Pick at least one meal below to build the list.</p></div>`}
+   ${got?`<button class="pill unchk" id="clearChecks">${armedClear?"Tap again to uncheck all":"Uncheck all"}</button>`:""}
+   <div class="card"><h3>Meals on this list <small>${R.filter(r=>picked(r,st)).length} of ${R.length}</small></h3>
+    <div class="mealpick row">${R.map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}" title="${esc(r.short||r.name)}" aria-label="${esc((r.day||"")+" "+(r.short||r.name))}">
+      <span class="mpthumb">${dish(r)}</span></button>`).join("")}</div></div>
    <textarea id="copyArea" class="copyarea" readonly aria-label="Shopping list text"></textarea>
    <p class="foot" id="shopMsg">Tap an item to check it off and copy its name, ready to paste into a store search. The list is shared: everyone sees the same checkmarks.</p></section>`;
   $("#main").dataset.listText=groups.filter(g=>g[0]!=="Check the pantry").map(([s,items])=>s+"\n"+items.filter(i=>!checks.has(i.key)).map(i=>"- "+(amountText(i)?amountText(i)+" ":"")+i.name).join("\n")).join("\n\n")
