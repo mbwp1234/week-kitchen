@@ -1,3 +1,9 @@
+## 0.10.0
+- Plan: the recipe tray folds to a handle on a phone; tap it to open. The how-to sentence and the footer note are gone.
+- Shop: the list comes first. The meals sit under it as one row of dish pictures (tap to include or skip), and Uncheck all moved to the foot of the list.
+- Tonight: the week's tabs wrap to two lines instead of clipping the name.
+- Recipes: the heart sits on the picture; "Not cooked yet" is no longer printed.
+
 ## 0.9.0
 - On a wide screen the menu button opens the house drawer: Skylight's sidebar, with the house apps and their hints, the current app marked, and "Home Assistant" last for HA's own sidebar. On a phone, or in a browser where Skylight has never been opened, it opens HA's sidebar as before.
 
