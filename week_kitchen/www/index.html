@@ -668,7 +668,10 @@ function renderPlan(){
 let trayOpen=false;
 document.addEventListener("click",e=>{if(view()!=="plan")return;const h=e.target.closest(".ptray-h");if(!h)return;
   trayOpen=!trayOpen;const t=h.closest(".ptray");t.classList.toggle("fold",!trayOpen);h.setAttribute("aria-expanded",trayOpen)});
-function nextWeekStart(){const s=parseISO(plan.start);s.setDate(s.getDate()+7);return parseISO(todayISO())>s?todayISO():isoOf(s)}
+/* A plan the server rolled forward is last week's meals on this week's dates, not a plan anyone made:
+   starting fresh replaces it in place. Adding 7 days to it filed a Sunday-night plan a week late. */
+function nextWeekStart(){if(WEEKDOC&&WEEKDOC.rolledFrom&&WEEKDOC.start===plan.start&&todayISO()>=plan.start)return todayISO();
+  const s=parseISO(plan.start);s.setDate(s.getDate()+7);return parseISO(todayISO())>s?todayISO():isoOf(s)}
 
 /* pointer drag: mouse starts on move, touch after a short hold */
 let drag=null;

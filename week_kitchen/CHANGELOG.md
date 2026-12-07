@@ -1,3 +1,6 @@
+## 0.10.1
+- Fix: "Start a new week" on a week the app had rolled forward from last week started the plan seven days late, so the dashboard's dinner tile showed nothing all week. It now starts this week.
+
 ## 0.10.0
 - Plan: the recipe tray folds to a handle on a phone; tap it to open. The how-to sentence and the footer note are gone.
 - Shop: the list comes first. The meals sit under it as one row of dish pictures (tap to include or skip), and Uncheck all moved to the foot of the list.
