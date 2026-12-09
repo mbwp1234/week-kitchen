@@ -1,3 +1,7 @@
+## 0.11.1
+- Plan: the recipe box runs down behind the dock, so the plan no longer shows through between them, and the plan's last row always scrolls clear of the box (its height is measured).
+- Tonight: the menu button leads the day tabs instead of sitting beside the dish, and the empty space above the tabs is gone.
+
 ## 0.11.0
 - The plan is a rolling seven days: today and the six after it. There is no week to start; each morning yesterday leaves and a new day appears at the end.
 - An empty day offers what that weekday held last week, faded, with a repeat button.
