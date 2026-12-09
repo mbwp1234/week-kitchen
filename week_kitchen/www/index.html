@@ -446,6 +446,14 @@ h1,h2,h3{letter-spacing:-.02em}
 :root.ha-menu .top-l>.hamenu{align-self:center}
 @media (min-width:761px){#main .hamenu,.hamenu-row{display:none!important}}
 .hamenu svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.pghostrow{display:flex;align-items:center;gap:8px;min-width:0}.pghost{display:flex;align-items:center;gap:10px;min-width:0;flex:1;opacity:.4}
+.repeat{flex:none;width:44px;height:44px;border:0;border-radius:12px;background:var(--flame-soft);color:var(--flame);display:grid;place-items:center;cursor:pointer}
+.repeat svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pslot.notmade{background:transparent;border:2px dashed var(--line)}.pslot.notmade .pmeal{opacity:.55}
+.thru{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:4px;margin:0 0 14px;border-radius:16px;background:var(--panel)}
+.thru .td{display:grid;justify-items:center;gap:2px;min-height:48px;padding:6px 0;border:0;border-radius:12px;background:none;color:var(--muted);font:inherit;cursor:pointer;line-height:1}
+.thru .td span{font-size:11px;font-weight:600}.thru .td b{font-size:16px}
+.thru .td.on{background:var(--flame-soft);color:var(--ink)}.thru .td.end{background:var(--flame);color:var(--bg)}
 </style>
 
 <div class="wrap">
@@ -482,7 +490,7 @@ const HEAT={
 };
 /* Recipes and the week plan live as JSON files in the data folder (see server.mjs):
    recipes/<id>.json  name, short, serves, time, gear, ing[], kid, warn?, leftovers, steps[], loved, lastCooked, added
-   week.json  label, start (YYYY-MM-DD), nights[{recipe, day, date, iso}]
+   week.json  rolling seven days: nights[{recipe, day, date, iso (null = batch), opened?}], notmade[{recipe, iso}], past[{recipe, iso, made}] (server-kept)
    Step fields: h (title), x (instructions), heat (H MH M ML L OFF O425 O350 or null), hint (this step's own line under the heat gauge), t (timer seconds),
    kid:true for the scoop step, a (animation override: sizzle simmer boil stir chop whisk sprinkle oven pour thaw cool baby serve). */
 let LIB={},WEEKDOC=null,R=[],DB=null,dbState="loading",loadNote="";
@@ -502,7 +510,13 @@ const todayISO=()=>isoOf(new Date());
 function ago(iso){if(!iso)return"Not cooked yet";const d=Math.round((parseISO(todayISO())-parseISO(iso))/864e5);
   return d<=0?"Made today":d===1?"Made yesterday":d<14?`Made ${d} days ago`:d<60?`Made ${Math.round(d/7)} weeks ago`:`Made ${Math.round(d/30)} months ago`}
 
-function buildWeek(){R=(WEEKDOC&&WEEKDOC.nights||[]).filter(n=>LIB[n.recipe]).map(n=>({...LIB[n.recipe],id:n.recipe,day:n.day,date:n.date,iso:n.iso}))}
+const addD=(iso,n)=>{const d=parseISO(iso);d.setDate(d.getDate()+n);return isoOf(d)};
+const dayLbl=iso=>{const d=parseISO(iso);return{day:DAYS[d.getDay()],date:MON[d.getMonth()]+" "+d.getDate()}};
+/* The week is the next seven days from today; anything dated before today has left the calendar
+   (the server sweeps it into past/notmade), anything further out waits its turn. */
+function buildWeek(){const t=todayISO(),end=addD(t,6),ns=(WEEKDOC&&WEEKDOC.nights||[]).filter(n=>LIB[n.recipe]);
+  const dated=ns.filter(n=>n.iso&&n.iso>=t&&n.iso<=end).sort((a,b)=>a.iso.localeCompare(b.iso)),batch=ns.filter(n=>!n.iso);
+  R=[...dated,...batch].map(n=>({...LIB[n.recipe],id:n.recipe,iso:n.iso||null,...(n.iso?dayLbl(n.iso):{day:"Anytime",date:""})}))}
 function todayId(){const k=todayISO(),r=R.find(x=>x.iso===k);return r?r.id:null}
 function view(){const h=location.hash.slice(1);return VIEWS.includes(h)?h:"cook"}
 function current(){const h=location.hash.slice(1);
@@ -546,7 +560,7 @@ function renderCook(){
   const r=current();
   if(!r){$("#main").innerHTML=dbState==="loading"?emptyState("Opening the recipe box…",loadNote||"Your recipes and this week's plan are loading.")
     :DBERR&&!Object.keys(LIB).length?emptyState("Recipe box unavailable",DBERR||"The recipe folder could not be read.")
-    :emptyState("No week planned yet","Pick a few recipes from the recipe box and save them as this week.",'<button class="cook" data-go="plan">Plan a week →</button>');return}
+    :emptyState("Nothing planned yet","Put a few recipes on the next seven days.",'<button class="cook" data-go="plan">Plan →</button>');return}
   const checked=store.get("ing:"+r.id,[]),done=store.get("done:"+r.id,[]),at=store.get("at:"+r.id,0);
   $("#main").innerHTML=`<section class="recipe">
    <div class="head"><div class="titlewrap"><div class="hero-dish">${dish(r)}</div><div><div class="eyebrow">${r.day==="Box"?"From the recipe box":r.day==="Any"?"Batch cook":esc(r.day)+" · "+esc(r.date)}</div><h2>${esc(r.name)}</h2>
@@ -594,23 +608,28 @@ function renderLibrary(){
 /* ---------- plan a week: drag recipes onto days ----------
    The planner edits the current week directly and saves on every change.
    Mouse: drag. Touch: press and hold a card, then drag. Or tap a card, then tap a day. */
-let plan=null,armed=null,planSave=null,confirmNew=false,planPending=false,planSeq=0,weekChain=Promise.resolve();
+let plan=null,armed=null,planSave=null,planPending=false,planSeq=0,weekChain=Promise.resolve();
 function planFromWeek(){
-  const start=WEEKDOC&&WEEKDOC.start?WEEKDOC.start:todayISO();
-  const days=Array(7).fill(null),batch=[];
+  const start=todayISO(),days=Array(7).fill(null),batch=[];
   (WEEKDOC&&WEEKDOC.nights||[]).forEach(n=>{
     if(!n.iso){batch.push(n.recipe);return}
     const off=Math.round((parseISO(n.iso)-parseISO(start))/864e5);
-    if(off>=0&&off<7&&!days[off])days[off]=n.recipe;else batch.push(n.recipe)});
-  return{start,days,batch};
+    if(off>=0&&off<7&&!days[off])days[off]=n.recipe});
+  const notmade=(WEEKDOC&&WEEKDOC.notmade||[]).map(x=>x.recipe).filter(Boolean);   // not filtered by LIB: the week can land before the recipes do
+  return{start,days,batch,notmade};
 }
 function dayDate(i){const d=parseISO(plan.start);d.setDate(d.getDate()+i);return d}
-function weekLabel(start){const d=parseISO(start);return"Week of "+MON[d.getMonth()]+" "+d.getDate()}
+/* "Same as last Tuesday": what this weekday held a week ago, from the server's past list. */
+function ghostFor(i){const was=addD(isoOf(dayDate(i)),-7),p=(WEEKDOC&&WEEKDOC.past||[]).find(x=>x.iso===was);return p&&LIB[p.recipe]?p.recipe:null}
 function savePlan(){
-  const nights=[];
-  plan.days.forEach((id,i)=>{if(id&&LIB[id]){const d=dayDate(i);nights.push({recipe:id,day:DAYS[d.getDay()],date:MON[d.getMonth()]+" "+d.getDate(),iso:isoOf(d)})}});
+  const old=(WEEKDOC&&WEEKDOC.nights)||[],end=isoOf(dayDate(6));
+  const nights=old.filter(n=>n.iso&&(n.iso<plan.start||n.iso>end));   // outside the window: not this screen's to change
+  plan.days.forEach((id,i)=>{if(id&&LIB[id]){const d=dayDate(i),iso=isoOf(d),was=old.find(n=>n.iso===iso&&n.recipe===id);
+    nights.push({recipe:id,day:DAYS[d.getDay()],date:MON[d.getMonth()]+" "+d.getDate(),iso,...(was&&was.opened?{opened:was.opened}:{})})}});
   plan.batch.forEach(id=>{if(LIB[id])nights.push({recipe:id,day:"Any",date:"Batch",iso:null})});
-  const doc={label:weekLabel(plan.start),start:plan.start,nights,saved:new Date().toISOString()};
+  const nm0=(WEEKDOC&&WEEKDOC.notmade)||[];
+  const doc={rolling:1,label:"Next 7 days",nights,notmade:plan.notmade.map(id=>nm0.find(x=>x.recipe===id)||{recipe:id,iso:addD(todayISO(),-1)}),
+    past:(WEEKDOC&&WEEKDOC.past)||[],saved:new Date().toISOString()};
   WEEKDOC=doc;buildWeek();planPending=true;const my=++planSeq;
   const st=$("#planStatus");if(st)st.textContent="Saving…";
   clearTimeout(planSave);
@@ -622,10 +641,11 @@ function savePlan(){
     if(my===planSeq)planPending=false})},400);}
 function place(id,slot,from){
   if(from==="batch")plan.batch.splice(plan.batch.indexOf(id),1);
+  else if(from==="notmade")plan.notmade.splice(plan.notmade.indexOf(id),1);
   else if(from!=null)plan.days[+from]=null;
   if(slot==="batch"){if(!plan.batch.includes(id))plan.batch.push(id)}
   else if(slot!=null){const prev=plan.days[+slot];plan.days[+slot]=id;
-    if(prev&&prev!==id&&from!=null&&from!=="batch")plan.days[+from]=prev;}   /* swap when moving between days */
+    if(prev&&prev!==id&&from!=null&&from!=="batch"&&from!=="notmade")plan.days[+from]=prev;}   /* swap when moving between days */
   armed=null;savePlan();renderPlan();
 }
 function suggest(){
@@ -639,6 +659,11 @@ function mealChip(id,from){const r=LIB[id];if(!r)return"";
   return`<div class="pmeal ${armed&&armed.id===id&&armed.from===from?"armed":""}" data-drag="${esc(id)}" data-from="${from}">
     <span class="pmthumb">${dish({...r,id})}</span><span class="pmname">${esc(r.short||r.name)}</span>
     <button class="pmx" data-unplan="${esc(id)}" data-from="${from}" aria-label="Take ${esc(r.short||r.name)} off the plan">×</button></div>`}
+const REPEAT='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"/></svg>';
+function ghostChip(i){const g=armed?null:ghostFor(i);
+  if(!g)return`<span class="pempty">${armed?"Tap to place here":"Night off"}</span>`;const r=LIB[g],n=r.short||r.name;
+  return`<div class="pghostrow"><span class="pghost"><span class="pmthumb">${dish({...r,id:g})}</span><span class="pmname">${esc(n)}</span></span>
+    <button class="repeat" data-repeat="${i}" data-repeat-id="${esc(g)}" aria-label="Repeat last ${DAYS[dayDate(i).getDay()]}: ${esc(n)}">${REPEAT}</button></div>`}
 function renderPlan(){
   if(!plan&&dbState==="loading"&&!WEEKDOC){$("#main").innerHTML=emptyState("Opening the recipe box…",loadNote||"Loading this week's plan.");return}
   if(!plan)plan=planFromWeek();
@@ -646,18 +671,18 @@ function renderPlan(){
   if(!all.length){$("#main").innerHTML=emptyState(dbState==="loading"?"Opening the recipe box…":"Nothing to plan with yet",dbState==="loading"?"Loading your saved recipes.":"Save a few recipes first.");return}
   const used=new Set([...plan.days,...plan.batch].filter(Boolean)),tdy=todayISO();
   $("#main").innerHTML=`<section class="planner">
-   <div class="phead"><div><div class="eyebrow">Plan · <span id="planStatus">Changes save automatically</span></div><h2>${esc(weekLabel(plan.start))}</h2></div>
-    <div class="head-actions">${confirmNew
-      ?`<span class="m">Clear this plan and start ${esc(weekLabel(nextWeekStart()))}?</span><button class="cook" id="newYes">Yes, start fresh</button><button class="pill" id="newNo">Cancel</button>`
-      :`<button class="pill" id="suggestOne">Pick one for me</button><button class="pill" id="newWeek">Start a new week</button>`}</div></div>
+   <div class="phead"><div><div class="eyebrow">Plan · <span id="planStatus">Changes save automatically</span></div><h2>Next 7 days</h2></div>
+    <div class="head-actions"><button class="pill" id="suggestOne">Pick one for me</button></div></div>
    ${armed?`<p class="hint"><b>Now tap a day</b> to put ${esc(LIB[armed.id]?.short||"it")} there. <button class="linkbtn" id="unarm">Cancel</button></p>`:""}
    <div class="pgrid">
     <ol class="pdays">${plan.days.map((id,i)=>{const d=dayDate(i),iso=isoOf(d);
       return`<li class="pslot ${id?"":"open"} ${armed?"target":""}" data-slot="${i}">
         <div class="pday"><b>${DAYS[d.getDay()]}</b><span>${MON[d.getMonth()]} ${d.getDate()}</span>${iso===tdy?'<em>Today</em>':""}</div>
-        <div class="pfill">${id?mealChip(id,i):`<span class="pempty">${armed?"Tap to place here":"Leftovers or night off"}</span>`}</div></li>`}).join("")}
+        <div class="pfill">${id?mealChip(id,i):ghostChip(i)}</div></li>`}).join("")}
      <li class="pslot batch ${armed?"target":""}" data-slot="batch"><div class="pday"><b>Anytime</b><span>Batch cooks</span></div>
-      <div class="pfill wrapfill">${plan.batch.map(id=>mealChip(id,"batch")).join("")||`<span class="pempty">${armed?"Tap to place here":"Freezer meals, breakfasts"}</span>`}</div></li></ol>
+      <div class="pfill wrapfill">${plan.batch.map(id=>mealChip(id,"batch")).join("")||`<span class="pempty">${armed?"Tap to place here":"Freezer meals, breakfasts"}</span>`}</div></li>
+     ${plan.notmade.some(id=>LIB[id])?`<li class="pslot notmade"><div class="pday"><b>Not made</b><span>Drop on a day</span></div>
+      <div class="pfill wrapfill">${plan.notmade.map(id=>mealChip(id,"notmade")).join("")}</div></li>`:""}</ol>
     <aside class="ptray${trayOpen?"":" fold"}" data-tray="1"><button class="ptray-h" type="button" aria-expanded="${trayOpen}"><b>Recipe box</b><span class="m">${all.length} recipes · loved first</span></button>
      <div class="ptray-list">${all.map(r=>`<div class="tcard ${used.has(r.id)?"used":""} ${armed&&armed.id===r.id&&armed.from==null?"armed":""}" data-drag="${esc(r.id)}">
        <span class="tthumb">${dish(r)}</span><span class="tname">${r.loved?'<i class="lv" aria-label="Loved">♥</i>':""}${esc(r.short||r.name)}</span>
@@ -668,10 +693,6 @@ function renderPlan(){
 let trayOpen=false;
 document.addEventListener("click",e=>{if(view()!=="plan")return;const h=e.target.closest(".ptray-h");if(!h)return;
   trayOpen=!trayOpen;const t=h.closest(".ptray");t.classList.toggle("fold",!trayOpen);h.setAttribute("aria-expanded",trayOpen)});
-/* A plan the server rolled forward is last week's meals on this week's dates, not a plan anyone made:
-   starting fresh replaces it in place. Adding 7 days to it filed a Sunday-night plan a week late. */
-function nextWeekStart(){if(WEEKDOC&&WEEKDOC.rolledFrom&&WEEKDOC.start===plan.start&&todayISO()>=plan.start)return todayISO();
-  const s=parseISO(plan.start);s.setDate(s.getDate()+7);return parseISO(todayISO())>s?todayISO():isoOf(s)}
 
 /* pointer drag: mouse starts on move, touch after a short hold */
 let drag=null;
@@ -710,16 +731,14 @@ document.addEventListener("pointercancel",()=>endDrag(true));
 document.addEventListener("touchmove",e=>{if(drag&&drag.active)e.preventDefault()},{passive:false});
 document.addEventListener("contextmenu",e=>{if(view()==="plan"&&e.target.closest("[data-drag]"))e.preventDefault()});
 function tapCard(d){const same=armed&&armed.id===d.id&&armed.from===d.from;
-  if(armed&&!same&&d.from!=null){place(armed.id,d.from,armed.from);return}
+  if(armed&&!same&&d.from!=null&&d.from!=="notmade"){place(armed.id,d.from,armed.from);return}
   armed=same?null:{id:d.id,from:d.from};renderPlan()}
 document.addEventListener("click",e=>{if(view()!=="plan")return;
-  const un=e.target.closest("[data-unplan]");if(un){const f=un.dataset.from;place(un.dataset.unplan,null,f==="batch"?"batch":+f);return}
+  const un=e.target.closest("[data-unplan]");if(un){const f=un.dataset.from;place(un.dataset.unplan,null,f==="batch"||f==="notmade"?f:+f);return}
+  const rp=e.target.closest("[data-repeat]");if(rp){place(rp.dataset.repeatId,+rp.dataset.repeat,null);return}
   if(e.target.closest("#unarm")){armed=null;renderPlan();return}
   if(e.target.closest("#suggestOne")){const id=suggest();if(!id)return;const tdy=todayISO();
     let i=plan.days.findIndex((x,j)=>!x&&isoOf(dayDate(j))>=tdy);if(i<0)i=plan.days.findIndex(x=>!x);if(i<0)return;place(id,i,null);return}
-  if(e.target.closest("#newWeek")){confirmNew=true;renderPlan();return}
-  if(e.target.closest("#newNo")){confirmNew=false;renderPlan();return}
-  if(e.target.closest("#newYes")){plan={start:nextWeekStart(),days:Array(7).fill(null),batch:[]};confirmNew=false;armed=null;savePlan();renderPlan();return}
   if(armed&&!e.target.closest("[data-drag]")){const s=e.target.closest("[data-slot]");if(s){place(armed.id,s.dataset.slot,armed.from);return}}
 });
 document.addEventListener("keydown",e=>{if(view()==="plan"&&e.key==="Escape"&&armed){armed=null;renderPlan()}});
@@ -781,22 +800,25 @@ function amountText(it){if(it.sec==="Check the pantry")return"";
 /* The list is shared: picks and ticks live in shop.json on the server, sent as one small
    operation per tap so two phones in two aisles both land. Keyed to the plan's start date. */
 let SHOPDOC=null,clearArm=0;
-const weekKey=()=>(WEEKDOC&&WEEKDOC.start)||"none";
+const weekKey=()=>"rolling";
+function shopThrough(){const t=todayISO(),e=addD(t,6),v=SHOPDOC&&SHOPDOC.week===weekKey()&&SHOPDOC.through;return v&&v>=t&&v<=e?v:e}
 const mealKey=r=>(r.iso||"any")+":"+r.id;
 function shopState(){const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{pick:{},checks:[]};return{pick:d.pick||{},checks:new Set(d.checks||[])}}
-function picked(r,st){const k=mealKey(r);return k in st.pick?!!st.pick[k]:(!r.iso||r.iso>=todayISO())}
+function picked(r,st){const k=mealKey(r);return k in st.pick?!!st.pick[k]:(!r.iso||(r.iso>=todayISO()&&r.iso<=shopThrough()))}
 async function shopOp(op){
   const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{week:weekKey(),pick:{},checks:[]};   // optimistic
   const c=new Set(d.checks||[]),pk={...(d.pick||{})};
+  let th=d.through;
   if(op.op==="check")op.on?c.add(op.key):c.delete(op.key);else if(op.op==="pick")pk[op.key]=op.on;else if(op.op==="clear")c.clear();
-  SHOPDOC={...d,week:weekKey(),pick:pk,checks:[...c]};renderShop();
+  else if(op.op==="through"){th=op.iso;for(const k of Object.keys(pk))if(/^\d{4}-/.test(k))delete pk[k]}
+  SHOPDOC={...d,week:weekKey(),through:th,pick:pk,checks:[...c]};renderShop();
   try{const r=await fetch("api/shop",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...op,week:weekKey()})});
     if(!r.ok)throw 0;SHOPDOC=(await r.json()).shop;renderShop()}
   catch(x){toast("Didn't save. Check your connection.");DB&&DB.pull()}}
 function renderShop(){
   if(view()!=="shop")return;
   if(dbState==="loading"&&!WEEKDOC){$("#main").innerHTML=emptyState("Opening the recipe box…",loadNote||"Loading this week's plan.");return}
-  if(!R.length){$("#main").innerHTML=emptyState("Nothing planned yet","Put a few meals on Plan a week, then come back for the list.",'<button class="cook" data-go="plan">Plan a week →</button>');return}
+  if(!R.length){$("#main").innerHTML=emptyState("Nothing planned yet","Put a few meals on the plan, then come back for the list.",'<button class="cook" data-go="plan">Plan →</button>');return}
   const st=shopState(),checks=st.checks;
   const ids=[...new Set(R.filter(r=>picked(r,st)).map(r=>r.id))];
   const list=buildList(ids);
@@ -805,8 +827,10 @@ function renderShop(){
   const shopCount=list.filter(i=>i.sec!=="Check the pantry"),got=shopCount.filter(i=>checks.has(i.key)).length;
   const armedClear=Date.now()-clearArm<3000;
   $("#main").innerHTML=`<section class="shop">
-   <div class="phead"><div><div class="eyebrow">Shopping list · ${esc(WEEKDOC&&WEEKDOC.label||"This week")}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
+   <div class="phead"><div><div class="eyebrow">Shopping list · Through ${esc(DAYS[parseISO(shopThrough()).getDay()])}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
     <div class="head-actions"><button class="cook" id="copyList">Copy list</button></div></div>
+   <div class="thru" role="group" aria-label="Shop through">${[0,1,2,3,4,5,6].map(i=>{const iso=addD(todayISO(),i),d=parseISO(iso),th=shopThrough();
+     return`<button class="td${iso<=th?" on":""}${iso===th?" end":""}" data-thru="${iso}" aria-pressed="${iso<=th}" aria-label="Shop through ${DAYS[d.getDay()]}"><span>${DAYS[d.getDay()][0]}</span><b>${d.getDate()}</b></button>`}).join("")}</div>
    ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
        <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
@@ -822,6 +846,7 @@ function renderShop(){
 }
 let toastT=null;function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2600)}
 document.addEventListener("click",async e=>{if(view()!=="shop")return;
+  const td=e.target.closest("[data-thru]");if(td){shopOp({op:"through",iso:td.dataset.thru});return}
   const mp=e.target.closest("[data-mp]");if(mp){shopOp({op:"pick",key:mp.dataset.mp,on:mp.getAttribute("aria-pressed")!=="true"});return}
   if(e.target.closest("#clearChecks")){if(Date.now()-clearArm<3000){clearArm=0;shopOp({op:"clear"})}else{clearArm=Date.now();renderShop();setTimeout(()=>{if(view()==="shop")renderShop()},3100)}return}
   const lab=e.target.closest(".shopgroup label");if(lab){e.preventDefault();const inp=lab.querySelector("input"),key=inp.dataset.key,on=!shopState().checks.has(key);
@@ -1054,7 +1079,7 @@ document.addEventListener("change",e=>{
     c=e.target.checked?[...new Set([...c,i])]:c.filter(x=>x!==i);store.set("ing:"+r.id,c);
     e.target.closest(".card").querySelector("h3 small").textContent=c.length+"/"+r.ing.length}
 });
-addEventListener("hashchange",()=>{closeCook();if(view()==="plan"){plan=null;armed=null;confirmNew=false}render();scrollTo(0,0)});
+addEventListener("hashchange",()=>{closeCook();if(view()==="plan"){plan=null;armed=null}render();scrollTo(0,0)});
 
 /* ---------- data: the app's JSON-file API ----------
    Same small surface the page was written against (collection/doc onSnapshot, set, update).
@@ -1127,7 +1152,14 @@ function gaugeSVG(k){
     `<rect x="40" y="22" width="140" height="84" rx="12" fill="var(--gauge-off)"/><rect x="56" y="38" width="108" height="52" rx="6" fill="var(--hot)" opacity=".85"/><text x="110" y="72" text-anchor="middle" font-family="JetBrains Mono,monospace" font-weight="700" font-size="20" fill="#fff">${k.slice(1)}°F</text>`
     :segs.join("")+(lv?`<line x1="110" y1="104" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="var(--ink)" stroke-width="5" stroke-linecap="round"/><circle cx="110" cy="104" r="9" fill="var(--ink)"/>`:"")}</svg>`;
 }
-function openCook(i){cmIdx=i;$("#cm").hidden=false;document.body.style.overflow="hidden";drawCook();requestWake()}
+/* Opening a planned meal in cook mode is what counts as made: the server marks that night, and a
+   night whose day passes unopened (and without "We made this") moves to Not made. */
+const openedSent=new Set();
+function markOpened(r){if(!r||!DB)return;const t=todayISO(),k=r.id+"|"+(r.iso||"")+"|"+t;if(openedSent.has(k))return;
+  if(!((WEEKDOC&&WEEKDOC.nights)||[]).some(n=>n.recipe===r.id&&n.iso&&n.iso>=t))return;openedSent.add(k);
+  fetch("api/week/opened",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({recipe:r.id,iso:r.iso||null})})
+    .then(()=>DB.pull()).catch(()=>openedSent.delete(k))}
+function openCook(i){cmIdx=i;$("#cm").hidden=false;document.body.style.overflow="hidden";drawCook();requestWake();markOpened(current())}
 function closeCook(){$("#cm").hidden=true;document.body.style.overflow="";releaseWake();render()}
 function drawCook(){
   const r=current(),s=r.steps[cmIdx],done=store.get("done:"+r.id,[]),h=s.heat?HEAT[s.heat]:null;

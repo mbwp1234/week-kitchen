@@ -113,7 +113,7 @@ async function loadRecipes() {
 
 async function state() {
   if (!existsSync(DATA_DIR)) return { ok: false, error: "data_dir_missing", dataDir: DATA_DIR };
-  await rollWeek().catch(e => console.error("roll", e.message));
+  await sweepWeek().catch(e => console.error("sweep", e.message));
   const { recipes, bad } = await loadRecipes();
   return { ok: true, rev: await revision(), weekRev: await tag(WEEK), now: Date.now(), recipes,
            week: await readJSON(WEEK), shop: await readJSON(SHOP).catch(() => null),
@@ -144,7 +144,8 @@ const PAGE_FIELDS = new Set(["loved", "lastCooked"]);
 /* ---------- shopping list: shared by everyone, applied as operations ----------
    Each tap is sent as one small operation and applied to the current file, so two people
    ticking items at once both land; nothing is a whole-list overwrite. The file belongs to
-   one week (week = the plan's start date); a tap for a different week starts it fresh. */
+   one list (week = "rolling"; an older file keyed to a week's start date starts fresh). `through`
+   is the last day being shopped for: tapping a day sets it and drops per-meal picks of dated meals. */
 async function shopOp(op) {
   if (!isObj(op) || typeof op.week !== "string" || op.week.length > 20) throw Object.assign(new Error("bad_shop"), { code: 400 });
   return serial(async () => {
@@ -156,6 +157,10 @@ async function shopOp(op) {
     if (op.op === "check" && key) op.on ? checks.add(key) : checks.delete(key);
     else if (op.op === "pick" && key) s.pick[key] = !!op.on;
     else if (op.op === "clear") checks.clear();
+    else if (op.op === "through" && typeof op.iso === "string" && ISO.test(op.iso)) {
+      s.through = op.iso;
+      for (const k of Object.keys(s.pick)) if (/^\d{4}-/.test(k)) delete s.pick[k];
+    }
     else throw Object.assign(new Error("bad_shop"), { code: 400 });
     s.checks = [...checks];
     s.updated = new Date().toISOString();
@@ -231,37 +236,70 @@ function dishSvg(r, uid) {
   catch (e) { console.error("dish", r.id, e.message); return null; }
 }
 
-/* ---------- a finished week moves forward ----------
-   The planner edits the week it has. Plan on Sunday night without "Start a new week" and the
-   meals land on LAST week's dates: the page lists them as the plan (it shows days, not dates),
-   while anything matching by date (tonight, the dashboard) finds nothing. So once a week's
-   seven days are over, its dated nights move forward by whole weeks onto the same weekdays,
-   and the shopping list's week key moves with it so its ticks survive. Written to the files,
-   once, by the one writer, so the page, the sensors and the list never disagree. */
+/* ---------- the plan is a rolling seven days ----------
+   There are no weeks to start. week.json holds dated nights, batch cooks (iso null) and two
+   lists the page reads but the server keeps: `past` (what each of the last seven days held,
+   so an empty day can offer "same as last Tuesday") and `notmade` (meals whose day went by
+   without anyone opening them in cook mode or tapping "We made this"; they wait under Anytime
+   to be dropped onto another day, and clear themselves seven days after their date). Once a
+   night's date is behind the house's today it leaves the calendar: into `past`, and into
+   `notmade` unless it was made. Written to the file once, by the one writer, so the page,
+   the sensors and the list never disagree. */
 const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const utcDay = iso => new Date(iso + "T12:00:00Z");
-function rolled(week, today) {
-  if (!isObj(week) || !ISO_DAY.test(week.start || "") || !Array.isArray(week.nights)) return null;
-  const k = Math.floor((utcDay(today) - utcDay(week.start)) / (7 * 864e5));
-  if (k < 1) return null;
-  const start = addDays(week.start, 7 * k), d0 = utcDay(start);
-  const nights = week.nights.map(n => {
-    if (!isObj(n) || !ISO_DAY.test(n.iso || "")) return n;
-    const iso = addDays(n.iso, 7 * k), d = utcDay(iso);
-    return { ...n, iso, day: DOW[d.getUTCDay()], date: MONS[d.getUTCMonth()] + " " + d.getUTCDate() };
-  });
-  return { ...week, label: "Week of " + MONS[d0.getUTCMonth()] + " " + d0.getUTCDate(), start, nights, rolledFrom: week.start };
+const KEEP_DAYS = 7;
+function swept(week, today, cookedOn) {
+  if (!isObj(week) || !Array.isArray(week.nights)) return null;
+  const cutoff = addDays(today, -KEEP_DAYS), dated = x => isObj(x) && ISO_DAY.test(x.iso || "") && ID.test(x.recipe || "");
+  const past0 = Array.isArray(week.past) ? week.past : [], nm0 = Array.isArray(week.notmade) ? week.notmade : [];
+  const past = past0.filter(x => dated(x) && x.iso >= cutoff), notmade = nm0.filter(x => dated(x) && x.iso >= cutoff);
+  let changed = past.length !== past0.length || notmade.length !== nm0.length;   // nothing to move: leave the file alone
+  const nights = [];
+  for (const n of week.nights) {
+    if (!dated(n) || n.iso >= today) { nights.push(n); continue; }
+    changed = true;
+    const made = !!n.opened || (cookedOn(n.recipe) || "") >= n.iso;
+    if (n.iso < cutoff) continue;
+    if (!past.some(x => x.iso === n.iso)) past.push({ recipe: n.recipe, iso: n.iso, made });
+    if (!made && !notmade.some(x => x.recipe === n.recipe)) notmade.push({ recipe: n.recipe, iso: n.iso });
+  }
+  if (!changed) return null;
+  const { start, rolledFrom, ...rest } = week;
+  return { ...rest, rolling: 1, label: "Next 7 days", nights, notmade, past: past.sort((x, y) => x.iso.localeCompare(y.iso)) };
 }
-async function rollWeek() {
+async function lastCookedMap() {
+  const memo = {};
+  return async id => (id in memo ? memo[id] : (memo[id] = ((await readJSON(path.join(RECIPES, id + ".json")).catch(() => null)) || {}).lastCooked || null));
+}
+async function sweepWeek() {
   if (!existsSync(DATA_DIR)) return false;
   const today = isoIn(await houseZone());
   return serial(async () => {
-    const week = await readJSON(WEEK).catch(() => null), next = rolled(week, today);
+    const week = await readJSON(WEEK).catch(() => null);
+    if (!isObj(week) || !Array.isArray(week.nights)) return false;
+    const look = await lastCookedMap(), cooked = {};
+    for (const n of week.nights) if (isObj(n) && ID.test(n.recipe || "") && ISO_DAY.test(n.iso || "") && n.iso < today) cooked[n.recipe] = await look(n.recipe);
+    const next = swept(week, today, id => cooked[id]);
     if (!next) return false;
     await writeJSON(WEEK, next);
-    const shop = await readJSON(SHOP).catch(() => null);
-    if (isObj(shop) && shop.week === week.start) await writeJSON(SHOP, { ...shop, week: next.start });
-    console.log(new Date().toISOString(), "week", week.start, "->", next.start);
+    console.log(new Date().toISOString(), "swept to", today, "-", next.notmade.length, "not made");
+    return true;
+  });
+}
+
+/* Opening a meal in cook mode is what "made" means. The page names the recipe and the date
+   it was opened for (the tab it came from); with no date, tonight's, else the soonest night
+   holding that recipe. A recipe not on the plan is a no-op. */
+async function markOpened(recipe, iso) {
+  const today = isoIn(await houseZone());
+  return serial(async () => {
+    const week = await readJSON(WEEK).catch(() => null);
+    if (!isObj(week) || !Array.isArray(week.nights)) return false;
+    const mine = week.nights.filter(n => isObj(n) && n.recipe === recipe && ISO_DAY.test(n.iso || "") && n.iso >= today).sort((a, b) => a.iso.localeCompare(b.iso));
+    const n = (iso && mine.find(x => x.iso === iso)) || mine.find(x => x.iso === today) || mine[0];
+    if (!n || n.opened) return false;
+    n.opened = today;
+    await writeJSON(WEEK, week);
     return true;
   });
 }
@@ -290,7 +328,7 @@ async function post(entity, body) {
 async function pushTonight() {
   if (!HA_API || !TONIGHT_SENSOR || !existsSync(DATA_DIR)) return;
   try {
-    await rollWeek().catch(e => console.error("roll", e.message));
+    await sweepWeek().catch(e => console.error("sweep", e.message));
     const tz = await houseZone(), today = isoIn(tz), tomorrow = addDays(today, 1), horizon = addDays(today, 7);
     const week = await readJSON(WEEK).catch(() => null);
     const nights = week && Array.isArray(week.nights) ? week.nights : [];
@@ -336,6 +374,14 @@ async function handle(req, res) {
       pushTonight();
       return send(res, 200, { ok: true, weekRev: await tag(WEEK), rev: await revision() });
     });
+  }
+
+  if (req.method === "POST" && p === "/api/week/opened") {
+    const b = await body(req);
+    if (!isObj(b) || !ID.test(b.recipe || "") || (b.iso != null && !ISO.test(b.iso))) return send(res, 400, { error: "bad_opened" });
+    const did = await markOpened(b.recipe, b.iso || null);
+    if (did) pushTonight();
+    return send(res, 200, { ok: true, marked: did, weekRev: await tag(WEEK), rev: await revision() });
   }
 
   if (req.method === "POST" && p === "/api/shop") {

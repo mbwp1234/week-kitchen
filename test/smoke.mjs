@@ -206,18 +206,35 @@ try {
   check("timer dismissed", r.status === 200 && r.body.timers.length === 0);
   check("dismissing unknown timer is 404", (await T("DELETE", "/api/timers/0123456789")).status === 404);
   check("rung push cleared from the lock screen", calls.some(c => c.body.message === "clear_notification" && c.body.data.tag === "wk-" + tid));
-  // ---- a finished week moves forward onto the same weekdays, with its shopping list ----
-  const old = new Date(Date.parse(today + "T12:00:00Z") - 15 * 864e5).toISOString().slice(0, 10);   // a week that ended last week
-  const oldNight = new Date(Date.parse(old + "T12:00:00Z") + 864e5).toISOString().slice(0, 10);
-  fs.writeFileSync(path.join(dir, "week.json"), JSON.stringify({ label: "Old", start: old, nights: [{ recipe: "soup", day: "X", date: "X", iso: oldNight }, { recipe: "stew", day: "Any", date: "Batch", iso: null }] }));
-  fs.writeFileSync(path.join(dir, "shop.json"), JSON.stringify({ week: old, pick: {}, checks: ["a"] }));
-  const wk = (await T("GET", "/api/state")).body.week, shop5 = JSON.parse(fs.readFileSync(path.join(dir, "shop.json")));
-  const want = new Date(Date.parse(oldNight + "T12:00:00Z") + 14 * 864e5);
-  check("a finished week rolls forward by whole weeks", wk.start === new Date(Date.parse(old + "T12:00:00Z") + 14 * 864e5).toISOString().slice(0, 10)
-    && wk.nights[0].iso === want.toISOString().slice(0, 10) && wk.nights[0].day === ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][want.getUTCDay()] && wk.rolledFrom === old);
-  check("batch nights stay batch when the week rolls", wk.nights[1].iso === null && wk.nights[1].date === "Batch");
-  check("the shopping list's ticks move with the week", shop5.week === wk.start && shop5.checks[0] === "a");
-  check("a current week is left alone", (await T("GET", "/api/state")).body.week.start === wk.start);
+  // ---- the plan is a rolling seven days: past nights leave, unmade ones wait in notmade ----
+  const ago = n => new Date(Date.parse(today + "T12:00:00Z") - n * 864e5).toISOString().slice(0, 10);
+  const plus = n => new Date(Date.parse(today + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  fs.writeFileSync(path.join(dir, "recipes", "stew.json"), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(dir, "recipes", "stew.json"))), lastCooked: ago(2) }));
+  fs.writeFileSync(path.join(dir, "week.json"), JSON.stringify({ label: "Old", start: ago(3), nights: [
+    { recipe: "soup", day: "X", date: "X", iso: ago(3) },                    // never opened, never made -> not made
+    { recipe: "stew", day: "X", date: "X", iso: ago(2) },                    // "We made this" that day -> made
+    { recipe: "soup", day: "X", date: "X", iso: ago(1), opened: ago(1) },    // opened in cook mode -> made
+    { recipe: "stew", day: "X", date: "X", iso: ago(20) },                   // too old to remember at all
+    { recipe: "soup", day: "X", date: "X", iso: plus(2) },
+    { recipe: "stew", day: "Any", date: "Batch", iso: null }],
+    notmade: [{ recipe: "stew", iso: ago(9) }], past: [{ recipe: "stew", iso: ago(12), made: true }] }));
+  const wk = (await T("GET", "/api/state")).body.week;
+  check("past nights leave the calendar; today onward and batch stay", wk.nights.length === 2 && wk.nights[0].iso === plus(2) && wk.nights[1].iso === null);
+  check("an unopened, unmade night goes to notmade, once", wk.notmade.length === 1 && wk.notmade[0].recipe === "soup" && wk.notmade[0].iso === ago(3));
+  check("notmade clears itself after seven days", !wk.notmade.some(x => x.iso === ago(9)));
+  check("past remembers the last seven days, made or not", wk.past.map(x => x.iso + (x.made ? "+" : "-")).join() === [ago(3) + "-", ago(2) + "+", ago(1) + "+"].join());
+  check("the swept file is a rolling plan, no week start", wk.rolling === 1 && !("start" in wk) && wk.label === "Next 7 days");
+  check("a swept plan is left alone the second time", (await T("GET", "/api/state")).body.weekRev === (await T("GET", "/api/state")).body.weekRev);
+  let opn = await T("POST", "/api/week/opened", { recipe: "soup" });
+  check("opening a planned meal in cook mode marks its night", opn.status === 200 && opn.body.marked === true
+    && JSON.parse(fs.readFileSync(path.join(dir, "week.json"))).nights[0].opened === today);
+  opn = await T("POST", "/api/week/opened", { recipe: "stew" });
+  check("a meal with no dated night is a no-op", opn.status === 200 && opn.body.marked === false);
+  check("opened refuses a bad recipe id", (await T("POST", "/api/week/opened", { recipe: "../x" })).status === 400);
+  let shr = await T("POST", "/api/shop", { week: "rolling", op: "pick", key: plus(2) + ":soup", on: false });
+  shr = await T("POST", "/api/shop", { week: "rolling", op: "pick", key: "any:stew", on: false });
+  shr = await T("POST", "/api/shop", { week: "rolling", op: "through", iso: plus(3) });
+  check("shop through sets the last day and drops dated picks only", shr.body.shop.through === plus(3) && !(plus(2) + ":soup" in shr.body.shop.pick) && shr.body.shop.pick["any:stew"] === false);
   const pg = await fetch(u4("/")).then(r => r.text()), dj = await fetch(u4("/dish.js"));
   check("the page loads the shared dish renderer", /<script src="dish.js"><\/script>/.test(pg) && dj.status === 200 && /function dish\(/.test(await dj.text()));
   srv4.kill(); fake.close();
