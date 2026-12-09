@@ -1,3 +1,10 @@
+## 0.11.0
+- The plan is a rolling seven days: today and the six after it. There is no week to start; each morning yesterday leaves and a new day appears at the end.
+- An empty day offers what that weekday held last week, faded, with a repeat button.
+- A meal whose day passes without being opened in cook mode (or marked "We made this") moves to Not made, under Anytime, to drop onto another day. It clears itself seven days after its date.
+- Shop: a seven-day bar picks how far ahead to shop ("Through Thu"); the meals in that range make the list.
+- New `POST api/week/opened`. week.json gains `notmade` and `past` (kept by the server) and drops `start`.
+
 ## 0.10.1
 - Fix: "Start a new week" on a week the app had rolled forward from last week started the plan seven days late, so the dashboard's dinner tile showed nothing all week. It now starts this week.
 
