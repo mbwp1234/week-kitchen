@@ -405,11 +405,20 @@ h1,h2,h3{letter-spacing:-.02em}
  .views button{border-radius:28px;padding:0;justify-content:center;align-items:center}
  .views button[aria-current="true"]{background:color-mix(in srgb,var(--flame) 13%,transparent);color:var(--flame)}
  .views .home{display:flex}
- .tray,.ptray{bottom:var(--nav-h)}
+ .tray{bottom:var(--nav-h)}
+ /* The recipe box runs down BEHIND the floating dock: stopping at the dock's top left a strip
+    where the plan showed through between them. Its height is measured (--ptray-h) so the
+    plan's last row can always scroll clear of it, open or folded. */
+ .ptray{bottom:0;padding-bottom:calc(12px + var(--nav-h))}
+ .ptray.fold{max-height:calc(58px + var(--nav-h))}
  .toast{bottom:calc(20px + var(--nav-h) + var(--tray-h))}
  body:has(.cm) .tray{bottom:0}
- .planner{padding-bottom:calc(190px + var(--nav-h))}
- .planner:has(.ptray.fold){padding-bottom:calc(70px + var(--nav-h))}
+ .planner,.planner:has(.ptray.fold){padding-bottom:calc(var(--ptray-h,280px) + 16px)}
+ body:has(.planner){padding-bottom:0}
+ /* Tonight has no title: the menu button leads the day tabs instead of a row of its own */
+ body:has(#rail:not([hidden])){padding-top:calc(8px + var(--sa-top,env(safe-area-inset-top,0px)))}
+ #rail>.hamenu{align-self:center;scroll-snap-align:start}
+ #rail{scroll-padding-inline:16px}
 
  /* Tonight: one card, the dish on top, the action full width under it */
  .recipe .head{background:var(--panel);border-radius:24px;padding:0 0 16px;overflow:hidden;gap:14px}
@@ -444,7 +453,7 @@ h1,h2,h3{letter-spacing:-.02em}
    per-view copies stay out. The masthead is hidden on phones, so there the
    per-view copies are the only ones. */
 :root.ha-menu .top-l>.hamenu{align-self:center}
-@media (min-width:761px){#main .hamenu,.hamenu-row{display:none!important}}
+@media (min-width:761px){#main .hamenu,#rail>.hamenu,.hamenu-row{display:none!important}}
 .hamenu svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .pghostrow{display:flex;align-items:center;gap:8px;min-width:0}.pghost{display:flex;align-items:center;gap:10px;min-width:0;flex:1;opacity:.4}
 .repeat{flex:none;width:44px;height:44px;border:0;border-radius:12px;background:var(--flame-soft);color:var(--flame);display:grid;place-items:center;cursor:pointer}
@@ -553,7 +562,8 @@ function renderRail(){
     <span class="n">${esc(r.short)}</span><span class="m">${esc(r.time)}</span>
     <span class="bar"><i style="width:${progress(r)*100}%"></i></span></button>`).join("");
   const rail=$("#rail"),on=rail.querySelector('[aria-current="true"]');
-  if(on&&rail.scrollWidth>rail.clientWidth)rail.scrollLeft=Math.max(0,on.offsetLeft-rail.offsetLeft-16);
+  placeMenu();
+  if(on&&rail.scrollWidth>rail.clientWidth)rail.scrollLeft=on===rail.querySelector(".day")?0:Math.max(0,on.offsetLeft-rail.offsetLeft-16);   // the first day keeps the menu button in view
 }
 function emptyState(title,body,cta){return`<section class="empty"><div class="anim" style="margin:0 auto">${scene("cool")}</div><h2>${title}</h2><p>${body}</p>${cta||""}</section>`}
 function renderCook(){
@@ -688,11 +698,13 @@ function renderPlan(){
        <span class="tthumb">${dish(r)}</span><span class="tname">${r.loved?'<i class="lv" aria-label="Loved">♥</i>':""}${esc(r.short||r.name)}</span>
        <span class="tmeta">${used.has(r.id)?"✓ On the plan":esc(r.time)}</span></div>`).join("")}</div></aside>
    </div></section>`;
+  measureTray();
 }
 /* The tray is a handle on a phone (2026-12-05): folded, the week is the page. */
 let trayOpen=false;
 document.addEventListener("click",e=>{if(view()!=="plan")return;const h=e.target.closest(".ptray-h");if(!h)return;
-  trayOpen=!trayOpen;const t=h.closest(".ptray");t.classList.toggle("fold",!trayOpen);h.setAttribute("aria-expanded",trayOpen)});
+  trayOpen=!trayOpen;const t=h.closest(".ptray");t.classList.toggle("fold",!trayOpen);h.setAttribute("aria-expanded",trayOpen);measureTray()});
+function measureTray(){requestAnimationFrame(()=>{const t=document.querySelector(".ptray");if(t&&getComputedStyle(t).position==="fixed")document.documentElement.style.setProperty("--ptray-h",t.offsetHeight+"px")})}
 
 /* pointer drag: mouse starts on move, touch after a short hold */
 let drag=null;
@@ -1048,8 +1060,10 @@ const MENU_BTN='<button class="hamenu" type="button" data-hamenu aria-label="Men
 /* The button goes beside the view's own title; a view with no title (the empty
    week) gets it in a row of its own. Re-placed after every repaint of #main. */
 function placeMenu(){const m=$("#main");if(!m)return;
+  const rail=$("#rail"),row=document.getElementById("hamenu-row");
+  if(rail&&!rail.hidden){if(row)row.remove();m.querySelectorAll(".head [data-hamenu]").forEach(b=>b.remove());
+    if(!rail.querySelector("[data-hamenu]"))rail.insertAdjacentHTML("afterbegin",MENU_BTN);return}
   const hd=m.querySelector(".head");
-  const row=document.getElementById("hamenu-row");
   if(hd){if(row)row.remove();if(hd.querySelector("[data-hamenu]"))return;
     const t=hd.firstElementChild,w=document.createElement("div");w.className="hamenu-title";hd.insertBefore(w,t);w.insertAdjacentHTML("afterbegin",MENU_BTN);if(t)w.appendChild(t);}
   else if(!row){m.insertAdjacentHTML("beforebegin",'<div id="hamenu-row" class="hamenu-row">'+MENU_BTN+'</div>');}}
