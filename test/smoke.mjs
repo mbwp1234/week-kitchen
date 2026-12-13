@@ -87,6 +87,7 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   W.set({ link: "https://www.walmart.com/x?i={items}", items: {} });
   check("the link template can be overridden from the file", W.wmLink([{ id: "9999", q: 1 }]) === "https://www.walmart.com/x?i=9999|1");
   check("the shop header opens the order sheet; the sheet sends", page.includes('if(e.target.closest("#wmOpen")){openWms();return}') && page.includes('id="wmSend" href="${cart.length?esc(wmLink(cart)):"#"}"'));
+  check("0.13.1: each day in the shop-through bar shows its planned meal", page.includes('const ms=R.filter(r=>r.iso===iso);') && page.includes('<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>'));
   check("the sheet is redrawn when the list is", page.includes("  if(WMS)drawWms();\n  $(\"#main\").dataset.listText="));
 }
 
