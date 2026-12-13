@@ -57,6 +57,9 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   check("black pepper is still pantry", by("black pepper") && by("black pepper").sec === "Check the pantry");
   check("full-fat and plain oat milk merge into one line", L.filter(i => /oat milk/i.test(i.name)).length === 1 && by("oat milk") != null);
   check("5 eggs read as plural", by("large eggs") && by("large eggs").amt[""] === 5);
+  const L2 = new Function("LIB", page.slice(a, b) + "\nreturn buildList;")({ v: { short: "V", ing: ["2 cups grated carrot and zucchini (about 2 carrots + 1 small zucchini)", "1 cup rice + 2 cups broth", "Salt; pepper"] } })(["v"]);
+  check("a + inside brackets does not split the line", L2.some(i => /^grated carrot and zucchini$/i.test(i.name)) && !L2.some(i => /\(|\)/.test(i.name)));
+  check("a + or ; outside brackets still splits", L2.some(i => /rice/i.test(i.name)) && L2.some(i => /broth/i.test(i.name)) && L2.some(i => /^salt$/i.test(i.name)) && L2.some(i => /^pepper$/i.test(i.name)));
   void P; }
 // The Walmart order pieces, run for real.
 { const a = page.indexOf("let WMDOC="), b = page.indexOf("async function wmOp");

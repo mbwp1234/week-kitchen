@@ -1,3 +1,6 @@
+## 0.13.4
+- Shop: an ingredient is split into two things to buy at " + " or ";" only outside brackets, so a note like "(about 2 carrots + 1 small zucchini)" no longer leaves half a bracket on the list.
+
 ## 0.13.3
 - Shop: the day bar ends with an Anytime slot for the batch meals that have no day; tap it to put them all on or take them all off.
 - With two or more Anytime meals, each one can be picked on its own in a row just under the bar.
