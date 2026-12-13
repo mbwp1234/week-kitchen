@@ -849,10 +849,18 @@ function parseIng(raw){
 }
 function sectionOf(key,name){const t=(key+" "+name).toLowerCase();if(PANTRY.test(t))return"Check the pantry";
   for(const[s,re]of SECTIONS)if(re.test(t))return s;return"Other"}
+/* "A + B" and "A; B" are two things to buy, but not inside brackets: "(about 2 carrots + 1 zucchini)"
+   is a note on one thing, and splitting there leaves half a bracket on each side. */
+function splitIng(line){const out=[];let d=0,cur="";
+  for(let i=0;i<line.length;i++){const c=line[i];if(c==="(")d++;else if(c===")")d=Math.max(0,d-1);
+    if(!d&&c===";"){out.push(cur);cur="";while(line[i+1]===" ")i++;continue}
+    if(!d&&c===" "&&line[i+1]==="+"&&line[i+2]===" "){out.push(cur);cur="";i+=2;continue}
+    cur+=c}
+  out.push(cur);return out}
 function buildList(ids){
   const items={};
   ids.forEach(id=>{const r=LIB[id];if(!r)return;
-    r.ing.forEach(line=>line.split(/\s\+\s|;\s*/).forEach(part=>{if(!part.trim()||SKIP.test(part.toLowerCase()))return;
+    r.ing.forEach(line=>splitIng(line).forEach(part=>{if(!part.trim()||SKIP.test(part.toLowerCase()))return;
       const p=parseIng(part);if(!p.key)return;const sec=sectionOf(p.key,p.name);
       const it=items[p.key]||(items[p.key]={key:p.key,name:p.name,names:new Set(),sec,amt:{},loose:false,meals:new Set()});it.names.add(p.name);
       if(p.qty!=null)it.amt[p.unit]=(it.amt[p.unit]||0)+p.qty;else it.loose=true;
