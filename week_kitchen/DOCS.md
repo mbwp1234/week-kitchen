@@ -48,8 +48,14 @@ end of a `walmart.com/ip/...` link:
 
 `per` is one package's size in the list's own units (`each` for a plain count), so 24 eggs at 18 a
 carton is 2; `qty` fixes the count; anything else is one. `skip` marks an item not bought there.
-Items with no match are listed under the list with a search link and a box to paste the product
-link, so the map fills in as new meals appear. Pantry items and ticked items never go in the cart.
+`options` (each `{ id, name, img?, price?, out? }`) are the products offered when you tap an item
+to change it; `img` must be a `walmartimages.com` URL. Choosing another product keeps the old one
+in `options`.
+
+"Walmart order" on the shopping list opens the order sheet: untick what you have (pantry and
+ticked items start off), adjust counts, pick products, then "Send". Those choices are kept on the
+device for two days. Items with no product are listed there to choose one, so the map fills in as
+new meals appear.
 
 The cart link (`https://affil.walmart.com/cart/addToCart?items=<id>|<qty>,...`) is undocumented;
 if Walmart changes it, set `"link"` in the file to a new template with `{items}` in it. An item

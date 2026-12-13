@@ -187,17 +187,50 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .copyarea{display:none;width:100%;min-height:160px;font:14px/1.5 var(--f-mono);color:var(--ink);background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:10px}
 .copyarea.show{display:block}
 .shopgroup label{cursor:copy}
+.wmform{display:flex;gap:6px;min-width:0}
+.wmform input{flex:1;min-width:0;font-size:16px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
 a.pill{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
 a.cook{text-decoration:none}
-.wmlist{list-style:none;margin:0;padding:0;display:grid}
-.wmlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
-.wmlist li:first-child{border-top:0}
-.wmlist li>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
-.wmform{display:flex;gap:6px;flex:1 1 100%;min-width:0}
-.wmform input{flex:1;min-width:0;font-size:16px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
-.wmdone summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--muted)}
-.wmskips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
-.wmskips .pill{font-size:12.5px;padding:4px 10px;font-weight:600;color:var(--muted)}
+.wms{gap:10px}
+.wms-top{display:flex;align-items:center;gap:10px;max-width:720px;width:100%;margin:0 auto}
+.wms-top>div{flex:1;min-width:0}
+.wms-top .t{font:800 20px var(--f-display);display:block}
+.wms-top small{color:var(--muted);font-size:13px}
+.wms-body{overflow:auto;max-width:720px;width:100%;margin:0 auto;overscroll-behavior:contain;padding-bottom:8px}
+.wsec{font:700 12px var(--f-mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 2px}
+.wsec small{text-transform:none;letter-spacing:0;font-weight:500}
+.wl{list-style:none;margin:0;padding:0}
+.wr{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.wl .wr:first-child{border-top:0}
+.wtick{width:30px;height:30px;flex:none;border-radius:9px;border:2px solid var(--line);background:transparent;display:grid;place-items:center;color:transparent;padding:0}
+.wtick[aria-pressed="true"]{background:var(--flame);border-color:var(--flame);color:#fff}
+.wtick svg{width:18px;height:18px}
+.wprod{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:none;border:0;padding:0;text-align:left;color:var(--ink);font:inherit}
+.wimg{width:48px;height:48px;flex:none;border-radius:10px;background:#fff;object-fit:contain}
+.wprod b{font-size:15px;line-height:1.25;font-weight:650;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wprod b.need{color:var(--flame)}
+.wprod em{display:block;font-style:normal;font-size:12.5px;color:var(--muted);margin-top:2px}
+.wr.off .wprod{opacity:.45}
+.wr.off .wq{visibility:hidden}
+.wq{display:flex;align-items:center;gap:2px;flex:none}
+.wq button{width:32px;height:32px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);font:800 18px/1 var(--f-display);color:var(--ink);padding:0}
+.wq b{min-width:24px;text-align:center;font:700 15px var(--f-mono)}
+.wskip{margin-top:14px}
+.wskip summary{cursor:pointer;font-weight:700;color:var(--muted);padding:8px 0}
+.wms-foot{max-width:720px;width:100%;margin:0 auto;display:grid;gap:6px}
+.wms-foot .m{margin:0;text-align:center;color:var(--muted);font-size:13px}
+.wms-foot .cook{justify-content:center;height:54px}
+.wms-foot .cook.dis{opacity:.45;pointer-events:none}
+.wpk h3{font:800 22px var(--f-display);margin:4px 0 2px}
+.wpk>.m{color:var(--muted);margin:0 0 4px}
+.wopts{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0}
+.wopt{display:grid;align-content:start;gap:6px;text-align:left;border:2px solid var(--line);background:var(--panel);border-radius:14px;padding:10px;color:var(--ink);font:inherit}
+.wopt img{width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:10px}
+.wopt b{font-size:13.5px;line-height:1.3;font-weight:600}
+.wopt span{font:700 13px var(--f-mono);color:var(--muted)}
+.wopt[aria-pressed="true"]{border-color:var(--flame);background:var(--flame-soft)}
+.wother{display:grid;gap:10px;margin-top:6px}
+.wother .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--sa-bottom,env(safe-area-inset-bottom,0px)) + var(--tray-h));z-index:70;background:var(--ink);color:var(--bg);font-weight:700;border-radius:999px;padding:10px 18px;max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 20px rgba(0,0,0,.25)}
 .phead{display:flex;flex-wrap:wrap;gap:14px;align-items:end;justify-content:space-between}
 .phead h2{font-size:clamp(26px,4.2vw,38px);font-weight:800}
@@ -494,6 +527,7 @@ h1,h2,h3{letter-spacing:-.02em}
 <div class="tray" id="tray" aria-live="polite"></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <div class="cm" id="cm" hidden role="dialog" aria-modal="true" aria-label="Cook mode"></div>
+<div class="cm wms" id="wms" hidden role="dialog" aria-modal="true" aria-label="Walmart order"></div>
 
 <script src="dish.js"></script>
 <script>
@@ -824,8 +858,9 @@ function amountText(it){if(it.sec==="Check the pantry")return"";
    house actually buys. Unticked, non-pantry items with a match go to the cart in one link; the
    ones without a match are listed to match once, so the map grows a week at a time.
    The cart link is undocumented, so its template can be overridden by "link" in the file. */
-let WMDOC=null,wmOpen=false;const WMDRAFT={};
+let WMDOC=null,WMS=null;const WMDRAFT={};   // WMS: the open order sheet, {pick:key|null, top}
 const WM_LINK="https://affil.walmart.com/cart/addToCart?items={items}";
+const SHOP_ORDER=["Produce","Meat & seafood","Dairy & eggs","Bread & tortillas","Canned & dry goods","Frozen","Other","Check the pantry"];
 function wmId(v){const t=String(v==null?"":v).trim(),m=t.match(/\/ip\/(?:[^/?#]*\/)?(\d{4,15})(?:[/?#]|$)/)||t.match(/^(\d{4,15})$/);return m?m[1]:null}
 function wmName(v){const m=String(v||"").match(/\/ip\/([^/?#]+)\/\d{4,15}/);if(!m)return"";try{return decodeURIComponent(m[1]).replace(/-+/g," ").trim().slice(0,120)}catch(x){return""}}
 /* How many to put in the cart: a fixed qty, or the list's amount over one package's size
@@ -833,26 +868,77 @@ function wmName(v){const m=String(v||"").match(/\/ip\/([^/?#]+)\/\d{4,15}/);if(!
 function wmQty(it,m){if(m.qty>0)return Math.min(99,Math.round(m.qty));const per=m.per||{};let n=0;
   for(const[u,q]of Object.entries(it.amt||{})){const z=+per[u||"each"];if(z>0)n=Math.max(n,Math.ceil(q/z-1e-9))}
   return Math.min(99,Math.max(1,n))}
-function wmPlan(list,checks){const M=(WMDOC&&WMDOC.items)||{},out={cart:[],need:[],skip:[]};
-  list.forEach(it=>{if(it.sec==="Check the pantry"||checks.has(it.key))return;const m=M[it.key];
-    if(m&&m.skip)out.skip.push(it);else if(m&&wmId(m.id))out.cart.push({it,m,id:wmId(m.id),q:wmQty(it,m)});else out.need.push(it)});
-  return out}
+/* This device's choices for the next order: lines turned on or off and counts changed. They are
+   about what is in this kitchen right now, so they are not shared and they lapse after two days. */
+function wmSel(){const s=store.get("wm:sel",null);return s&&Date.now()-s.at<2*864e5?{set:s.set||{},qty:s.qty||{},at:s.at}:{set:{},qty:{},at:Date.now()}}
+function wmSave(s){s.at=Date.now();store.set("wm:sel",s)}
+/* Every line of the list as an order line. Ticked list items and the pantry start off: a tick
+   means it is already in hand. Only lines that are on and matched to a product are sent. */
+function wmRows(list,checks,sel){const M=(WMDOC&&WMDOC.items)||{};
+  return list.map(it=>{const m=M[it.key]||null,skip=!!(m&&m.skip),id=m&&!skip?wmId(m.id):null,pantry=it.sec==="Check the pantry";
+    const on=it.key in sel.set?!!sel.set[it.key]:!pantry&&!checks.has(it.key);
+    const q=sel.qty[it.key]>0?Math.min(99,Math.round(sel.qty[it.key])):id?wmQty(it,m):1;
+    return{it,m,id,on,q,pantry,skip}})}
+const wmCart=rows=>rows.filter(r=>r.on&&r.id);
 function wmLink(cart){const by=new Map();cart.forEach(c=>by.set(c.id,Math.min(99,(by.get(c.id)||0)+c.q)));
   const t=WMDOC&&typeof WMDOC.link==="string"&&WMDOC.link.includes("{items}")?WMDOC.link:WM_LINK;
   return t.replace("{items}",[...by].map(([id,q])=>id+"|"+q).join(","))}
+/* The products to choose between: the ones saved for this item, with the chosen one first. */
+function wmOptions(m){const o=(m&&Array.isArray(m.options)?m.options:[]).filter(x=>x&&wmId(x.id));
+  const id=m&&!m.skip?wmId(m.id):null;
+  return id&&!o.some(x=>String(x.id)===id)?[{id,name:m.name,img:m.img},...o]:o}
 async function wmOp(o){try{const r=await fetch("api/walmart",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)});
-    if(!r.ok)throw 0;WMDOC=(await r.json()).walmart;renderShop();return true}
+    if(!r.ok)throw 0;WMDOC=(await r.json()).walmart;renderShop();drawWms();return true}
   catch(x){toast("Didn't save. Check your connection.");return false}}
-function wmCard(wm){if(!wm.cart.length&&!wm.need.length&&!wm.skip.length)return"";
-  const slug=k=>"wm-"+esc(k).replace(/\W+/g,"-");
-  return`<div class="card wmcard"><h3>Walmart <small>${wm.cart.length} matched${wm.need.length?` · ${wm.need.length} to match`:""}</small></h3>
-   ${wm.need.length?`<ul class="wmlist">${wm.need.map(it=>`<li><span><b>${esc(it.name)}</b>${amountText(it)?`<em class="for">${esc(amountText(it))}</em>`:""}</span>
-     <a class="pill" href="https://www.walmart.com/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener">Find</a>
-     <button class="pill" data-wmskip="${esc(it.key)}" title="Not bought at Walmart" aria-label="${esc(it.name)} isn't bought at Walmart">Skip</button>
-     <form class="wmform" data-wmkey="${esc(it.key)}"><input id="${slug(it.key)}" type="text" inputmode="url" autocomplete="off" placeholder="Product link or item #" value="${esc(WMDRAFT[it.key]||"")}" aria-label="Walmart product for ${esc(it.name)}"><button class="pill">Save</button></form></li>`).join("")}</ul>`:""}
-   ${wm.cart.length?`<details class="wmdone"${wmOpen?" open":""}><summary>Matched (${wm.cart.length})</summary><ul class="wmlist">${wm.cart.map(c=>`<li><span><b class="amt">${c.q}×</b> ${esc(c.m.name||c.it.name)}<em class="for">${esc(c.it.name)} · <a href="https://www.walmart.com/ip/${c.id}" target="_blank" rel="noopener">#${c.id}</a></em></span>
-     <button class="pill" data-wmdel="${esc(c.it.key)}">Change</button></li>`).join("")}</ul></details>`:""}
-   ${wm.skip.length?`<div class="wmskips">Not from Walmart: ${wm.skip.map(it=>`<button class="pill" data-wmdel="${esc(it.key)}" aria-label="Match ${esc(it.name)} at Walmart after all">${esc(it.name)} ↺</button>`).join("")}</div>`:""}</div>`}
+function wmData(){const st=shopState(),ids=[...new Set(R.filter(r=>picked(r,st)).map(r=>r.id))];return wmRows(buildList(ids),st.checks,wmSel())}
+const wmImg=(src,cls)=>/^https:\/\/i\d\.walmartimages\.com\//.test(src||"")?`<img class="${cls||"wimg"}" src="${esc(src)}?odnHeight=200&odnWidth=200&odnBg=FFFFFF" alt="" loading="lazy" referrerpolicy="no-referrer">`:"";
+const TICK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function wmRowHTML(r){const k=esc(r.it.key),amt=amountText(r.it);
+  return`<li class="wr${r.on?"":" off"}"><button class="wtick" data-wtog="${k}" aria-pressed="${r.on}" aria-label="${r.on?"Leave out":"Add"} ${esc(r.it.name)}">${TICK}</button>
+   <button class="wprod" data-wpick="${k}" aria-label="Choose the product for ${esc(r.it.name)}">${r.id?wmImg(r.m.img):""}
+    <span>${r.id?`<b>${esc(r.m.name||r.it.name)}</b>`:`<b class="need">${r.skip?"Not from Walmart":"Choose a product"}</b>`}<em>${esc(r.it.name)}${amt?" · "+esc(amt):""}</em></span></button>
+   ${r.id?`<span class="wq"><button data-wq="${k}" data-d="-1" aria-label="One fewer ${esc(r.it.name)}">−</button><b>${r.q}</b><button data-wq="${k}" data-d="1" aria-label="One more ${esc(r.it.name)}">+</button></span>`:""}</li>`}
+function wmListHTML(){const rows=wmData(),cart=wmCart(rows),need=rows.filter(r=>r.on&&!r.id&&!r.skip).length,sel=wmSel();
+  const live=rows.filter(r=>!r.skip),skipped=rows.filter(r=>r.skip);
+  const secs=SHOP_ORDER.map(s=>[s,live.filter(r=>r.it.sec===s).sort((a,b)=>a.it.name.localeCompare(b.it.name))]).filter(g=>g[1].length);
+  return`<div class="wms-top"><div><b class="t">Walmart order</b><small>Untick what you have. Tap a product to change it.</small></div>
+    ${Object.keys(sel.set).length||Object.keys(sel.qty).length?'<button class="pill" data-wreset>Reset</button>':""}<button class="x" data-wclose aria-label="Close">×</button></div>
+   <div class="wms-body">${secs.map(([s,rs])=>`<div class="wsec">${s==="Check the pantry"?'Pantry <small>· usually on hand</small>':esc(s)}</div><ul class="wl">${rs.map(wmRowHTML).join("")}</ul>`).join("")}
+    ${skipped.length?`<details class="wskip"><summary>Not from Walmart (${skipped.length})</summary><ul class="wl">${skipped.map(wmRowHTML).join("")}</ul></details>`:""}</div>
+   <div class="wms-foot">${need?`<p class="m">${need} item${need>1?"s":""} without a product won't be sent.</p>`:""}
+    <a class="cook${cart.length?"":" dis"}" id="wmSend" href="${cart.length?esc(wmLink(cart)):"#"}" target="_blank" rel="noopener">Send ${cart.length} to Walmart</a></div>`}
+function wmPickHTML(key){const rows=wmData(),r=rows.find(x=>x.it.key===key);if(!r){WMS.pick=null;return wmListHTML()}
+  const k=esc(key),opts=wmOptions(r.m),amt=amountText(r.it);
+  return`<div class="wms-top"><button class="pill" data-wback>‹ Order</button><div></div><button class="x" data-wclose aria-label="Close">×</button></div>
+   <div class="wms-body wpk"><h3>${esc(r.it.name)}</h3><p class="m">${amt?esc(amt)+" · ":""}${esc([...r.it.meals].join(" · "))}</p>
+    ${opts.length?`<div class="wopts">${opts.map(o=>`<button class="wopt" data-wset="${esc(String(o.id))}" aria-pressed="${String(o.id)===r.id}">${wmImg(o.img,"")}<b>${esc(o.name||"#"+o.id)}</b><span>${typeof o.price==="number"?"$"+o.price.toFixed(2):""}${o.out?(typeof o.price==="number"?" · ":"")+"Out of stock":""}</span></button>`).join("")}</div>`:'<p class="m">No products saved for this one yet.</p>'}
+    <div class="wother"><div class="row"><a class="pill" href="https://www.walmart.com/search?q=${encodeURIComponent(r.it.name)}" target="_blank" rel="noopener">Search Walmart ↗</a>
+      ${r.skip?"":`<button class="pill" data-wmskip="${k}">Don't buy this at Walmart</button>`}</div>
+     <form class="wmform" data-wmkey="${k}"><input id="wm-${k.replace(/\W+/g,"-")}" type="text" inputmode="url" autocomplete="off" placeholder="Paste a product link or item #" value="${esc(WMDRAFT[key]||"")}" aria-label="Walmart product link for ${esc(r.it.name)}"><button class="pill">Use it</button></form></div></div>`}
+function drawWms(keep){const el=$("#wms");if(!WMS){if(!el.hidden){el.hidden=true;el.innerHTML="";document.body.style.overflow=""}return}
+  const b=el.querySelector(".wms-body"),top=b?b.scrollTop:0,a=document.activeElement,fid=a&&a.id&&el.contains(a)&&a.matches("input")?a.id:null;
+  el.hidden=false;document.body.style.overflow="hidden";
+  el.innerHTML=WMS.pick?wmPickHTML(WMS.pick):wmListHTML();
+  const nb=el.querySelector(".wms-body");if(nb)nb.scrollTop=keep===false?0:typeof keep==="number"?keep:top;
+  if(fid){const n=document.getElementById(fid);if(n)n.focus()}}
+function openWms(){WMS={pick:null,top:0};drawWms(false)}
+function closeWms(){WMS=null;drawWms()}
+document.addEventListener("click",async e=>{if(!WMS||!e.target.closest("#wms"))return;const t=e.target;
+  if(t.closest("[data-wclose]")){closeWms();return}
+  if(t.closest("[data-wreset]")){store.set("wm:sel",null);drawWms();return}
+  const tg=t.closest("[data-wtog]");if(tg){const s=wmSel(),k=tg.dataset.wtog;s.set[k]=tg.getAttribute("aria-pressed")!=="true";wmSave(s);drawWms();return}
+  const wq=t.closest("[data-wq]");if(wq){const s=wmSel(),k=wq.dataset.wq,r=wmData().find(x=>x.it.key===k);if(!r)return;
+    s.qty[k]=Math.max(1,Math.min(99,r.q+(+wq.dataset.d)));wmSave(s);drawWms();return}
+  const pk=t.closest("[data-wpick]");if(pk){WMS.top=$("#wms .wms-body").scrollTop;WMS.pick=pk.dataset.wpick;drawWms(false);return}
+  if(t.closest("[data-wback]")){WMS.pick=null;drawWms(WMS.top);return}
+  const st=t.closest("[data-wset]");if(st){const key=WMS.pick,o=wmOptions(((WMDOC&&WMDOC.items)||{})[key]).find(x=>String(x.id)===st.dataset.wset);
+    if(o&&await wmOp({key,id:String(o.id),name:o.name||"",img:o.img||"",price:o.price})){const s=wmSel();delete s.qty[key];wmSave(s);WMS.pick=null;drawWms(WMS.top)}return}
+  const sk=t.closest("[data-wmskip]");if(sk){if(await wmOp({key:sk.dataset.wmskip,skip:true})){WMS.pick=null;drawWms(WMS.top)}return}
+  if(t.closest("#wmSend")){const rows=wmData(),n=wmCart(rows).length;if(!n){e.preventDefault();return}
+    toast("Opening Walmart with "+n+" item"+(n>1?"s":"")+". Check the cart before checkout.")}
+});
+document.addEventListener("keydown",e=>{if(WMS&&e.key==="Escape"){if(WMS.pick){WMS.pick=null;drawWms(WMS.top)}else closeWms()}});
+addEventListener("hashchange",()=>{if(WMS)closeWms()});
 /* The list is shared: picks and ticks live in shop.json on the server, sent as one small
    operation per tap so two phones in two aisles both land. Keyed to the plan's start date. */
 let SHOPDOC=null,clearArm=0;
@@ -878,27 +964,25 @@ function renderShop(){
   const st=shopState(),checks=st.checks;
   const ids=[...new Set(R.filter(r=>picked(r,st)).map(r=>r.id))];
   const list=buildList(ids);
-  const order=["Produce","Meat & seafood","Dairy & eggs","Bread & tortillas","Canned & dry goods","Frozen","Other","Check the pantry"];
-  const groups=order.map(s=>[s,list.filter(i=>i.sec===s).sort((a,b)=>a.name.localeCompare(b.name))]).filter(g=>g[1].length);
+  const groups=SHOP_ORDER.map(s=>[s,list.filter(i=>i.sec===s).sort((a,b)=>a.name.localeCompare(b.name))]).filter(g=>g[1].length);
   const shopCount=list.filter(i=>i.sec!=="Check the pantry"),got=shopCount.filter(i=>checks.has(i.key)).length;
   const armedClear=Date.now()-clearArm<3000;
-  const wm=wmPlan(list,checks);
   $("#main").innerHTML=`<section class="shop">
    <div class="phead"><div><div class="eyebrow">Shopping list · Through ${esc(DAYS[parseISO(shopThrough()).getDay()])}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
-    <div class="head-actions">${wm.cart.length?`<a class="cook" id="toWalmart" href="${esc(wmLink(wm.cart))}" target="_blank" rel="noopener">Walmart cart · ${wm.cart.length}</a>`:""}<button class="${wm.cart.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
+    <div class="head-actions">${ids.length?`<button class="cook" id="wmOpen">Walmart order</button>`:""}<button class="${ids.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
    <div class="thru" role="group" aria-label="Shop through">${[0,1,2,3,4,5,6].map(i=>{const iso=addD(todayISO(),i),d=parseISO(iso),th=shopThrough();
      return`<button class="td${iso<=th?" on":""}${iso===th?" end":""}" data-thru="${iso}" aria-pressed="${iso<=th}" aria-label="Shop through ${DAYS[d.getDay()]}"><span>${DAYS[d.getDay()][0]}</span><b>${d.getDate()}</b></button>`}).join("")}</div>
    ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
        <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
      :`<div class="card"><p class="m">Pick at least one meal below to build the list.</p></div>`}
-   ${ids.length?wmCard(wm):""}
    ${got?`<button class="pill unchk" id="clearChecks">${armedClear?"Tap again to uncheck all":"Uncheck all"}</button>`:""}
    <div class="card"><h3>Meals on this list <small>${R.filter(r=>picked(r,st)).length} of ${R.length}</small></h3>
     <div class="mealpick row">${R.map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}" title="${esc(r.short||r.name)}" aria-label="${esc((r.day||"")+" "+(r.short||r.name))}">
       <span class="mpthumb">${dish(r)}</span></button>`).join("")}</div></div>
    <textarea id="copyArea" class="copyarea" readonly aria-label="Shopping list text"></textarea>
    <p class="foot" id="shopMsg">Tap an item to check it off and copy its name, ready to paste into a store search. The list is shared: everyone sees the same checkmarks.</p></section>`;
+  if(WMS)drawWms();
   $("#main").dataset.listText=groups.filter(g=>g[0]!=="Check the pantry").map(([s,items])=>s+"\n"+items.filter(i=>!checks.has(i.key)).map(i=>"- "+(amountText(i)?amountText(i)+" ":"")+i.name).join("\n")).join("\n\n")
     +(groups.some(g=>g[0]==="Check the pantry")?"\n\nCheck the pantry\n"+groups.find(g=>g[0]==="Check the pantry")[1].map(i=>"- "+i.name).join("\n"):"");
 }
@@ -906,10 +990,7 @@ let toastT=null;function toast(msg){const t=$("#toast");t.textContent=msg;t.hidd
 document.addEventListener("click",async e=>{if(view()!=="shop")return;
   const td=e.target.closest("[data-thru]");if(td){shopOp({op:"through",iso:td.dataset.thru});return}
   const mp=e.target.closest("[data-mp]");if(mp){shopOp({op:"pick",key:mp.dataset.mp,on:mp.getAttribute("aria-pressed")!=="true"});return}
-  if(e.target.closest("#toWalmart")){const n=wmPlan(buildList([...new Set(R.filter(r=>picked(r,shopState())).map(r=>r.id))]),shopState().checks).need.length;
-    toast(n?"Opening Walmart. "+n+" item"+(n>1?"s aren't":" isn't")+" matched yet.":"Opening Walmart. Check the cart before you check out.");return}
-  const ws=e.target.closest("[data-wmskip]");if(ws){wmOp({key:ws.dataset.wmskip,skip:true});return}
-  const wd=e.target.closest("[data-wmdel]");if(wd){wmOp({key:wd.dataset.wmdel,remove:true});return}
+  if(e.target.closest("#wmOpen")){openWms();return}
   if(e.target.closest("#clearChecks")){if(Date.now()-clearArm<3000){clearArm=0;shopOp({op:"clear"})}else{clearArm=Date.now();renderShop();setTimeout(()=>{if(view()==="shop")renderShop()},3100)}return}
   const lab=e.target.closest(".shopgroup label");if(lab){e.preventDefault();const inp=lab.querySelector("input"),key=inp.dataset.key,on=!shopState().checks.has(key);
     if(on){let p;try{p=navigator.clipboard.writeText(inp.dataset.copy)}catch(x){p=Promise.reject()}
@@ -920,11 +1001,10 @@ document.addEventListener("click",async e=>{if(view()!=="shop")return;
     catch(x){const ta=$("#copyArea");ta.value=txt;ta.classList.add("show");ta.focus();ta.select();msg.textContent="Copying was blocked here. The list is selected below: press ⌘C (or tap Copy)."}}
 });
 document.addEventListener("input",e=>{const f=e.target.closest&&e.target.closest(".wmform");if(f)WMDRAFT[f.dataset.wmkey]=e.target.value});
-document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches(".wmdone"))wmOpen=e.target.open},true);
 document.addEventListener("submit",async e=>{const f=e.target.closest(".wmform");if(!f)return;e.preventDefault();
   const key=f.dataset.wmkey,v=f.querySelector("input").value,id=wmId(v);
   if(!id){toast("That isn't a Walmart product link or item number.");return}
-  if(await wmOp({key,id,name:wmName(v)})){delete WMDRAFT[key];toast("Matched. It goes in the cart now.")}});
+  if(await wmOp({key,id,name:wmName(v)})){delete WMDRAFT[key];const s=wmSel();delete s.qty[key];wmSave(s);if(WMS){WMS.pick=null;drawWms(WMS.top)}toast("Saved. That's the product for it now.")}});
 document.addEventListener("change",e=>{if(view()!=="shop"||!e.target.matches("[data-key]"))return;
   shopOp({op:"check",key:e.target.dataset.key,on:e.target.checked})});
 

@@ -173,14 +173,20 @@ async function shopOp(op) {
 }
 
 /* ---------- Walmart item map: one shopping-list key -> the product actually bought ----------
-   { link?, items: { "<key>": { id, name?, per?: { "<unit>|each": size }, qty? } | { skip: true } } }
+   { link?, items: { "<key>": { id, name?, img?, price?, per?: { "<unit>|each": size }, qty?,
+                                options?: [{ id, name, img, price, out }] } | { skip: true, options? } } }
    The page sends one key at a time; the file is also fine to edit by hand. An id is the number
-   at the end of a walmart.com/ip/... link, so a pasted link is accepted and the number kept. */
+   at the end of a walmart.com/ip/... link, so a pasted link is accepted and the number kept.
+   `options` are the products to choose between; choosing one never loses the others. */
 function walmartId(v) {
   const t = String(v ?? "").trim();
   const m = t.match(/\/ip\/(?:[^/?#]*\/)?(\d{4,15})(?:[/?#]|$)/) || t.match(/^(\d{4,15})$/);
   return m ? m[1] : null;
 }
+const WM_IMG = /^https:\/\/i\d\.walmartimages\.com\/[^\s"'<>]{1,300}$/;
+const wmText = v => typeof v === "string" && v.trim() ? v.trim().slice(0, 120) : undefined;
+const wmImg = v => typeof v === "string" && WM_IMG.test(v) ? v : undefined;
+const wmPrice = v => typeof v === "number" && Number.isFinite(v) && v > 0 && v < 10000 ? Math.round(v * 100) / 100 : undefined;
 async function walmartOp(op) {
   const key = isObj(op) && typeof op.key === "string" ? op.key.trim().slice(0, 120) : "";
   if (!key) throw Object.assign(new Error("bad_walmart"), { code: 400 });
@@ -188,16 +194,24 @@ async function walmartOp(op) {
     let w = await readJSON(WALMART).catch(() => null);
     if (!isObj(w)) w = {};
     if (!isObj(w.items)) w.items = {};
+    const old = isObj(w.items[key]) ? w.items[key] : {};
+    const options = Array.isArray(old.options) ? old.options.filter(o => isObj(o) && walmartId(o.id)) : [];
+    // The product being replaced stays a choice, so going back to it is one tap.
+    if (walmartId(old.id) && !options.some(o => String(o.id) === walmartId(old.id)))
+      options.unshift(Object.fromEntries(Object.entries({ id: walmartId(old.id), name: old.name, img: old.img, price: old.price }).filter(([, v]) => v !== undefined)));
     if (op.remove) delete w.items[key];
-    else if (op.skip) w.items[key] = { skip: true };
+    else if (op.skip) w.items[key] = options.length ? { skip: true, options } : { skip: true };
     else {
       const id = walmartId(op.id);
       if (!id) throw Object.assign(new Error("bad_walmart_id"), { code: 400 });
-      const e = { id };
-      if (typeof op.name === "string" && op.name.trim()) e.name = op.name.trim().slice(0, 120);
-      const old = w.items[key];
-      if (isObj(old) && old.id === id) { if (old.per) e.per = old.per; if (old.qty) e.qty = old.qty; if (!e.name && old.name) e.name = old.name; }
-      w.items[key] = e;
+      const known = options.find(o => String(o.id) === id) || {};
+      const e = { id, name: wmText(op.name) || known.name, img: wmImg(op.img) || known.img, price: wmPrice(op.price) ?? known.price };
+      if (old.id === id) { if (old.per) e.per = old.per; if (old.qty) e.qty = old.qty; e.name = e.name || old.name; e.img = e.img || old.img; }
+      if (!options.some(o => String(o.id) === id))
+        options.unshift(Object.fromEntries(Object.entries({ id, name: e.name, img: e.img, price: e.price }).filter(([, v]) => v !== undefined)));
+      const out = Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined));
+      if (options.length) out.options = options.slice(0, 12);
+      w.items[key] = out;
     }
     w.updated = new Date().toISOString();
     await writeJSON(WALMART, w);
