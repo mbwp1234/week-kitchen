@@ -1,3 +1,7 @@
+## 0.13.3
+- Shop: the day bar ends with an Anytime slot for the batch meals that have no day; tap it to put them all on or take them all off.
+- With two or more Anytime meals, each one can be picked on its own in a row just under the bar.
+
 ## 0.13.2
 - Shop: each day in the bar is its own switch: tap a day to put its meals on or take them off the list, any days you like. Days with nothing planned don't respond. (It was a "shop through" range before.)
 - `POST api/shop` `pick` takes `keys` (all of a day's meals in one operation).
