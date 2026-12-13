@@ -1,3 +1,6 @@
+## 0.13.1
+- Shop: each day in the "shop through" bar shows the meal planned for it (the dish, and its name on a wide screen).
+
 ## 0.13.0
 - Shop: "Walmart order" opens an order sheet. Every item on the list is a line: untick what you already have (the pantry and items already ticked start off and can be turned on), change a count with − / +. "Send N to Walmart" fills the cart with what is left on.
 - Tap a product to choose a different one: the saved choices for that item (with photo and price when known), a Walmart search, a pasted product link, or "Don't buy this at Walmart". Choosing one keeps the others.
