@@ -87,10 +87,12 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   W.set({ link: "https://www.walmart.com/x?i={items}", items: {} });
   check("the link template can be overridden from the file", W.wmLink([{ id: "9999", q: 1 }]) === "https://www.walmart.com/x?i=9999|1");
   check("the shop header opens the order sheet; the sheet sends", page.includes('if(e.target.closest("#wmOpen")){openWms();return}') && page.includes('id="wmSend" href="${cart.length?esc(wmLink(cart)):"#"}"'));
-  check("0.13.1: each day in the shop-through bar shows its planned meal", page.includes('const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st));') && page.includes('<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>'));
+  check("0.13.1: each day in the shop-through bar shows its planned meal", page.includes('const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st)),nm=') && page.includes('<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>'));
   check("0.13.2: a day is a toggle of its own meals, not a through-date", page.includes('shopOp({op:"pick",keys:ms.map(mealKey),on:td.getAttribute("aria-pressed")!=="true"})') && !page.includes('op:"through"') && !page.includes("shopThrough"));
   check("the day bar's meal box does not share the timer's class", !page.includes('<span class="tm" aria-hidden="true">'));
   check("the shop default is the next seven days, whatever an old through-date says", page.includes("(!r.iso||(r.iso>=todayISO()&&r.iso<=addD(todayISO(),6)))"));
+  check("0.13.3: Anytime meals get their own slot in the day bar", page.includes('function dayMeals(iso){return iso==="any"?R.filter(r=>!r.iso):R.filter(r=>r.iso===iso)}') && page.includes('.concat(dayMeals("any").length?["any"]:[])'));
+  check("0.13.3: with two or more Anytime meals, each can be picked on its own under the bar", page.includes('${dayMeals("any").length>1?`<div class="anypick"') && page.includes('<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}"><span class="mpthumb">'));
   check("the sheet is redrawn when the list is", page.includes("  if(WMS)drawWms();\n  $(\"#main\").dataset.listText="));
 }
 

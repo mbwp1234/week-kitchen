@@ -514,6 +514,13 @@ h1,h2,h3{letter-spacing:-.02em}
 .thru .tdm em{font-style:normal;font-size:12px;font-weight:600;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .thru .td:not(.on) .tmd{filter:grayscale(1);opacity:.55}
 .thru .td.on .tdm em{color:var(--bg)}
+.anypick{display:grid;gap:6px;margin:-4px 0 14px}
+.anypick .mp{padding-right:14px}
+.anypick .mpthumb{width:38px}
+.thru.withany{grid-template-columns:repeat(7,minmax(0,1fr)) minmax(0,1.3fr)}
+.thru .anyd{margin-left:4px;box-shadow:inset 1.5px 0 0 var(--line);border-radius:0 12px 12px 0}
+.thru .anyd b{font-size:12px;font-weight:700}
+@media (max-width:760px){.thru .anyd .tdm{padding:0}.thru .anyd .tmd{width:28px}.thru .anyd{margin-left:2px}}
 @media (max-width:760px){.thru .tdm em{display:none}.thru .tmd{width:32px}}
 </style>
 
@@ -956,8 +963,10 @@ function shopState(){const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{pick:{},
 /* Every meal in the next seven days is on the list unless it was taken off. Days are picked one
    at a time (the bar), and so are meals (the strip under the list); an old "through" date is ignored. */
 function picked(r,st){const k=mealKey(r);return k in st.pick?!!st.pick[k]:(!r.iso||(r.iso>=todayISO()&&r.iso<=addD(todayISO(),6)))}
-function dayMeals(iso){return R.filter(r=>r.iso===iso)}
-function dayLabel(isos){if(!isos.length)return"no days";if(isos.length===7)return"all week";return isos.map(i=>DAYS[parseISO(i).getDay()]).join(" · ")}
+/* "any" is the Anytime slot: the batch meals with no day, switched on and off together like a day. */
+function dayMeals(iso){return iso==="any"?R.filter(r=>!r.iso):R.filter(r=>r.iso===iso)}
+function dayLabel(isos){const ds=isos.filter(i=>i!=="any"),any=isos.includes("any");if(!isos.length)return"no days";
+  return(ds.length===7?["all week"]:ds.map(i=>DAYS[parseISO(i).getDay()])).concat(any?["Anytime"]:[]).join(" · ")}
 async function shopOp(op){
   const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{week:weekKey(),pick:{},checks:[]};   // optimistic
   const c=new Set(d.checks||[]),pk={...(d.pick||{})};
@@ -979,12 +988,13 @@ function renderShop(){
   const shopCount=list.filter(i=>i.sec!=="Check the pantry"),got=shopCount.filter(i=>checks.has(i.key)).length;
   const armedClear=Date.now()-clearArm<3000;
   $("#main").innerHTML=`<section class="shop">
-   <div class="phead"><div><div class="eyebrow">Shopping list · ${esc(dayLabel([0,1,2,3,4,5,6].map(i=>addD(todayISO(),i)).filter(iso=>{const ms=dayMeals(iso);return ms.length&&ms.some(r=>picked(r,st))})))}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
+   <div class="phead"><div><div class="eyebrow">Shopping list · ${esc(dayLabel([0,1,2,3,4,5,6].map(i=>addD(todayISO(),i)).concat(["any"]).filter(iso=>{const ms=dayMeals(iso);return ms.length&&ms.some(r=>picked(r,st))})))}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
     <div class="head-actions">${ids.length?`<button class="cook" id="wmOpen">Walmart order</button>`:""}<button class="${ids.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
-   <div class="thru" role="group" aria-label="Days to shop for">${[0,1,2,3,4,5,6].map(i=>{const iso=addD(todayISO(),i),d=parseISO(iso);
-     const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st));
-     return`<button class="td${on?" on":""}${ms.length?"":" none"}" data-day="${iso}"${ms.length?` aria-pressed="${on}"`:' aria-disabled="true"'} aria-label="${DAYS[d.getDay()]}${ms.length?": "+esc(ms.map(r=>r.short||r.name).join(", "))+(on?", on the list":", not on the list"):", nothing planned"}"><span>${DAYS[d.getDay()][0]}</span><b>${d.getDate()}</b>
+   <div class="thru${dayMeals("any").length?" withany":""}" role="group" aria-label="Days to shop for">${[0,1,2,3,4,5,6].map(i=>addD(todayISO(),i)).concat(dayMeals("any").length?["any"]:[]).map(iso=>{const any=iso==="any",d=any?null:parseISO(iso);
+     const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st)),nm=any?"Anytime":DAYS[d.getDay()];
+     return`<button class="td${on?" on":""}${ms.length?"":" none"}${any?" anyd":""}" data-day="${iso}"${ms.length?` aria-pressed="${on}"`:' aria-disabled="true"'} aria-label="${nm}${ms.length?": "+esc(ms.map(r=>r.short||r.name).join(", "))+(on?", on the list":", not on the list"):", nothing planned"}"><span>${any?"Any":nm[0]}</span><b>${any?"time":d.getDate()}</b>
        <span class="tdm" aria-hidden="true">${ms.map(r=>`<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>`).join("")}</span></button>`}).join("")}</div>
+   ${dayMeals("any").length>1?`<div class="anypick" role="group" aria-label="Anytime meals"><span class="eyebrow">Anytime</span><div class="mealpick">${dayMeals("any").map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}"><span class="mpthumb">${dish(r)}</span><b>${esc(r.short||r.name)}</b></button>`).join("")}</div></div>`:""}
    ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
        <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
