@@ -87,7 +87,10 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   W.set({ link: "https://www.walmart.com/x?i={items}", items: {} });
   check("the link template can be overridden from the file", W.wmLink([{ id: "9999", q: 1 }]) === "https://www.walmart.com/x?i=9999|1");
   check("the shop header opens the order sheet; the sheet sends", page.includes('if(e.target.closest("#wmOpen")){openWms();return}') && page.includes('id="wmSend" href="${cart.length?esc(wmLink(cart)):"#"}"'));
-  check("0.13.1: each day in the shop-through bar shows its planned meal", page.includes('const ms=R.filter(r=>r.iso===iso);') && page.includes('<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>'));
+  check("0.13.1: each day in the shop-through bar shows its planned meal", page.includes('const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st));') && page.includes('<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>'));
+  check("0.13.2: a day is a toggle of its own meals, not a through-date", page.includes('shopOp({op:"pick",keys:ms.map(mealKey),on:td.getAttribute("aria-pressed")!=="true"})') && !page.includes('op:"through"') && !page.includes("shopThrough"));
+  check("the day bar's meal box does not share the timer's class", !page.includes('<span class="tm" aria-hidden="true">'));
+  check("the shop default is the next seven days, whatever an old through-date says", page.includes("(!r.iso||(r.iso>=todayISO()&&r.iso<=addD(todayISO(),6)))"));
   check("the sheet is redrawn when the list is", page.includes("  if(WMS)drawWms();\n  $(\"#main\").dataset.listText="));
 }
 
@@ -297,6 +300,11 @@ try {
   shr = await T("POST", "/api/shop", { week: "rolling", op: "pick", key: "any:stew", on: false });
   shr = await T("POST", "/api/shop", { week: "rolling", op: "through", iso: plus(3) });
   check("shop through sets the last day and drops dated picks only", shr.body.shop.through === plus(3) && !(plus(2) + ":soup" in shr.body.shop.pick) && shr.body.shop.pick["any:stew"] === false);
+  shr = await T("POST", "/api/shop", { week: "rolling", op: "pick", keys: [plus(1) + ":soup", plus(1) + ":stew"], on: false });
+  check("a whole day's meals go off in one operation", shr.status === 200 && shr.body.shop.pick[plus(1) + ":soup"] === false && shr.body.shop.pick[plus(1) + ":stew"] === false && shr.body.shop.pick["any:stew"] === false);
+  shr = await T("POST", "/api/shop", { week: "rolling", op: "pick", keys: [plus(1) + ":soup"], on: true });
+  check("...and back on, leaving the others", shr.body.shop.pick[plus(1) + ":soup"] === true && shr.body.shop.pick[plus(1) + ":stew"] === false);
+  check("a malformed day op is refused", (await T("POST", "/api/shop", { week: "rolling", op: "pick", keys: [1, 2], on: true })).status === 400);
   const pg = await fetch(u4("/")).then(r => r.text()), dj = await fetch(u4("/dish.js"));
   check("the page loads the shared dish renderer", /<script src="dish.js"><\/script>/.test(pg) && dj.status === 200 && /function dish\(/.test(await dj.text()));
   srv4.kill(); fake.close();

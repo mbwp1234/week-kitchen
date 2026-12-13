@@ -506,14 +506,15 @@ h1,h2,h3{letter-spacing:-.02em}
 .thru{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;padding:4px;margin:0 0 14px;border-radius:16px;background:var(--panel)}
 .thru .td{display:grid;justify-items:center;gap:2px;min-height:48px;padding:6px 0;border:0;border-radius:12px;background:none;color:var(--muted);font:inherit;cursor:pointer;line-height:1}
 .thru .td span{font-size:11px;font-weight:600}.thru .td b{font-size:16px}
-.thru .td.on{background:var(--flame-soft);color:var(--ink)}.thru .td.end{background:var(--flame);color:var(--bg)}
+.thru .td.on{background:var(--flame);color:var(--bg)}.thru .td.none{cursor:default;opacity:.6}
 .thru .td{align-content:start}
-.thru .tm{display:grid;justify-items:center;gap:2px;margin-top:4px;width:100%;padding:0 4px}
+.thru .tdm{display:grid;justify-items:center;gap:2px;margin-top:4px;width:100%;padding:0 4px}
 .thru .tmd{display:block;width:56px}
 .thru .tmd svg{display:block;width:100%;height:auto}
-.thru .tm em{font-style:normal;font-size:12px;font-weight:600;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.thru .tdm em{font-style:normal;font-size:12px;font-weight:600;line-height:1.2;text-align:center;overflow-wrap:anywhere}
 .thru .td:not(.on) .tmd{filter:grayscale(1);opacity:.55}
-@media (max-width:760px){.thru .tm em{display:none}.thru .tmd{width:32px}}
+.thru .td.on .tdm em{color:var(--bg)}
+@media (max-width:760px){.thru .tdm em{display:none}.thru .tmd{width:32px}}
 </style>
 
 <div class="wrap">
@@ -950,15 +951,18 @@ addEventListener("hashchange",()=>{if(WMS)closeWms()});
    operation per tap so two phones in two aisles both land. Keyed to the plan's start date. */
 let SHOPDOC=null,clearArm=0;
 const weekKey=()=>"rolling";
-function shopThrough(){const t=todayISO(),e=addD(t,6),v=SHOPDOC&&SHOPDOC.week===weekKey()&&SHOPDOC.through;return v&&v>=t&&v<=e?v:e}
 const mealKey=r=>(r.iso||"any")+":"+r.id;
 function shopState(){const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{pick:{},checks:[]};return{pick:d.pick||{},checks:new Set(d.checks||[])}}
-function picked(r,st){const k=mealKey(r);return k in st.pick?!!st.pick[k]:(!r.iso||(r.iso>=todayISO()&&r.iso<=shopThrough()))}
+/* Every meal in the next seven days is on the list unless it was taken off. Days are picked one
+   at a time (the bar), and so are meals (the strip under the list); an old "through" date is ignored. */
+function picked(r,st){const k=mealKey(r);return k in st.pick?!!st.pick[k]:(!r.iso||(r.iso>=todayISO()&&r.iso<=addD(todayISO(),6)))}
+function dayMeals(iso){return R.filter(r=>r.iso===iso)}
+function dayLabel(isos){if(!isos.length)return"no days";if(isos.length===7)return"all week";return isos.map(i=>DAYS[parseISO(i).getDay()]).join(" · ")}
 async function shopOp(op){
   const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{week:weekKey(),pick:{},checks:[]};   // optimistic
   const c=new Set(d.checks||[]),pk={...(d.pick||{})};
   let th=d.through;
-  if(op.op==="check")op.on?c.add(op.key):c.delete(op.key);else if(op.op==="pick")pk[op.key]=op.on;else if(op.op==="clear")c.clear();
+  if(op.op==="check")op.on?c.add(op.key):c.delete(op.key);else if(op.op==="pick")(op.keys||[op.key]).forEach(k=>{pk[k]=op.on});else if(op.op==="clear")c.clear();
   else if(op.op==="through"){th=op.iso;for(const k of Object.keys(pk))if(/^\d{4}-/.test(k))delete pk[k]}
   SHOPDOC={...d,week:weekKey(),through:th,pick:pk,checks:[...c]};renderShop();
   try{const r=await fetch("api/shop",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...op,week:weekKey()})});
@@ -975,12 +979,12 @@ function renderShop(){
   const shopCount=list.filter(i=>i.sec!=="Check the pantry"),got=shopCount.filter(i=>checks.has(i.key)).length;
   const armedClear=Date.now()-clearArm<3000;
   $("#main").innerHTML=`<section class="shop">
-   <div class="phead"><div><div class="eyebrow">Shopping list · Through ${esc(DAYS[parseISO(shopThrough()).getDay()])}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
+   <div class="phead"><div><div class="eyebrow">Shopping list · ${esc(dayLabel([0,1,2,3,4,5,6].map(i=>addD(todayISO(),i)).filter(iso=>{const ms=dayMeals(iso);return ms.length&&ms.some(r=>picked(r,st))})))}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
     <div class="head-actions">${ids.length?`<button class="cook" id="wmOpen">Walmart order</button>`:""}<button class="${ids.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
-   <div class="thru" role="group" aria-label="Shop through">${[0,1,2,3,4,5,6].map(i=>{const iso=addD(todayISO(),i),d=parseISO(iso),th=shopThrough();
-     const ms=R.filter(r=>r.iso===iso);
-     return`<button class="td${iso<=th?" on":""}${iso===th?" end":""}" data-thru="${iso}" aria-pressed="${iso<=th}" aria-label="Shop through ${DAYS[d.getDay()]}${ms.length?": "+esc(ms.map(r=>r.short||r.name).join(", ")):", nothing planned"}"><span>${DAYS[d.getDay()][0]}</span><b>${d.getDate()}</b>
-       <span class="tm" aria-hidden="true">${ms.map(r=>`<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>`).join("")}</span></button>`}).join("")}</div>
+   <div class="thru" role="group" aria-label="Days to shop for">${[0,1,2,3,4,5,6].map(i=>{const iso=addD(todayISO(),i),d=parseISO(iso);
+     const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st));
+     return`<button class="td${on?" on":""}${ms.length?"":" none"}" data-day="${iso}"${ms.length?` aria-pressed="${on}"`:' aria-disabled="true"'} aria-label="${DAYS[d.getDay()]}${ms.length?": "+esc(ms.map(r=>r.short||r.name).join(", "))+(on?", on the list":", not on the list"):", nothing planned"}"><span>${DAYS[d.getDay()][0]}</span><b>${d.getDate()}</b>
+       <span class="tdm" aria-hidden="true">${ms.map(r=>`<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>`).join("")}</span></button>`}).join("")}</div>
    ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
        <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
@@ -997,7 +1001,8 @@ function renderShop(){
 }
 let toastT=null;function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2600)}
 document.addEventListener("click",async e=>{if(view()!=="shop")return;
-  const td=e.target.closest("[data-thru]");if(td){shopOp({op:"through",iso:td.dataset.thru});return}
+  const td=e.target.closest("[data-day]");if(td){const ms=dayMeals(td.dataset.day);if(!ms.length)return;
+    shopOp({op:"pick",keys:ms.map(mealKey),on:td.getAttribute("aria-pressed")!=="true"});return}
   const mp=e.target.closest("[data-mp]");if(mp){shopOp({op:"pick",key:mp.dataset.mp,on:mp.getAttribute("aria-pressed")!=="true"});return}
   if(e.target.closest("#wmOpen")){openWms();return}
   if(e.target.closest("#clearChecks")){if(Date.now()-clearArm<3000){clearArm=0;shopOp({op:"clear"})}else{clearArm=Date.now();renderShop();setTimeout(()=>{if(view()==="shop")renderShop()},3100)}return}

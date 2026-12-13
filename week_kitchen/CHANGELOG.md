@@ -1,3 +1,7 @@
+## 0.13.2
+- Shop: each day in the bar is its own switch: tap a day to put its meals on or take them off the list, any days you like. Days with nothing planned don't respond. (It was a "shop through" range before.)
+- `POST api/shop` `pick` takes `keys` (all of a day's meals in one operation).
+
 ## 0.13.1
 - Shop: each day in the "shop through" bar shows the meal planned for it (the dish, and its name on a wide screen).
 
