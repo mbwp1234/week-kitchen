@@ -158,6 +158,8 @@ async function shopOp(op) {
     const checks = new Set(Array.isArray(s.checks) ? s.checks : []);
     const key = typeof op.key === "string" ? op.key.slice(0, 120) : null;
     if (op.op === "check" && key) op.on ? checks.add(key) : checks.delete(key);
+    else if (op.op === "pick" && Array.isArray(op.keys) && op.keys.length && op.keys.length <= 20 && op.keys.every(k => typeof k === "string" && k.length <= 120))
+      op.keys.forEach(k => { s.pick[k] = !!op.on; });
     else if (op.op === "pick" && key) s.pick[key] = !!op.on;
     else if (op.op === "clear") checks.clear();
     else if (op.op === "through" && typeof op.iso === "string" && ISO.test(op.iso)) {
