@@ -1,3 +1,9 @@
+## 0.13.0
+- Shop: "Walmart order" opens an order sheet. Every item on the list is a line: untick what you already have (the pantry and items already ticked start off and can be turned on), change a count with − / +. "Send N to Walmart" fills the cart with what is left on.
+- Tap a product to choose a different one: the saved choices for that item (with photo and price when known), a Walmart search, a pasted product link, or "Don't buy this at Walmart". Choosing one keeps the others.
+- The order's on/off and counts stay on this device for two days; Reset clears them. The Walmart card under the list is gone (it all lives in the sheet).
+- walmart.json items gain `options`, `img`, `price`.
+
 ## 0.12.0
 - Shop: "Walmart cart" fills a Walmart cart with every matched, unticked item on the list and its quantity, in one link.
 - Items without a Walmart match are listed under the list with Find (a Walmart search) and a box for the product link; Skip marks one as not bought there. Matches can be changed later.
