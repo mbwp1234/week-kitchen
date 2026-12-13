@@ -1,3 +1,8 @@
+## 0.12.0
+- Shop: "Walmart cart" fills a Walmart cart with every matched, unticked item on the list and its quantity, in one link.
+- Items without a Walmart match are listed under the list with Find (a Walmart search) and a box for the product link; Skip marks one as not bought there. Matches can be changed later.
+- New `walmart.json` in the data folder (hand-editable: `per` package sizes, fixed `qty`, `link` template) and `POST api/walmart`.
+
 ## 0.11.1
 - Plan: the recipe box runs down behind the dock, so the plan no longer shows through between them, and the plan's last row always scrolls clear of the box (its height is measured).
 - Tonight: the menu button leads the day tabs instead of sitting beside the dish, and the empty space above the tabs is gone.

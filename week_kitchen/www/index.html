@@ -187,6 +187,17 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .copyarea{display:none;width:100%;min-height:160px;font:14px/1.5 var(--f-mono);color:var(--ink);background:var(--panel);border:1.5px solid var(--line);border-radius:12px;padding:10px}
 .copyarea.show{display:block}
 .shopgroup label{cursor:copy}
+a.pill{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
+a.cook{text-decoration:none}
+.wmlist{list-style:none;margin:0;padding:0;display:grid}
+.wmlist li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.wmlist li:first-child{border-top:0}
+.wmlist li>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.wmform{display:flex;gap:6px;flex:1 1 100%;min-width:0}
+.wmform input{flex:1;min-width:0;font-size:16px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+.wmdone summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--muted)}
+.wmskips{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
+.wmskips .pill{font-size:12.5px;padding:4px 10px;font-weight:600;color:var(--muted)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + var(--sa-bottom,env(safe-area-inset-bottom,0px)) + var(--tray-h));z-index:70;background:var(--ink);color:var(--bg);font-weight:700;border-radius:999px;padding:10px 18px;max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 20px rgba(0,0,0,.25)}
 .phead{display:flex;flex-wrap:wrap;gap:14px;align-items:end;justify-content:space-between}
 .phead h2{font-size:clamp(26px,4.2vw,38px);font-weight:800}
@@ -809,6 +820,39 @@ function shopName(it){const ns=[...it.names],plural=Object.entries(it.amt).some(
 const PL={cup:"cups",can:"cans",bag:"bags",jar:"jars",head:"heads",bunch:"bunches",pack:"packs"};
 function amountText(it){if(it.sec==="Check the pantry")return"";
   return Object.entries(it.amt).map(([u,q])=>fmtNum(q)+(u?" "+(q>1&&PL[u]?PL[u]:u):"")).join(" + ")}
+/* Walmart: walmart.json (on the server, beside the recipes) maps a list key to the product the
+   house actually buys. Unticked, non-pantry items with a match go to the cart in one link; the
+   ones without a match are listed to match once, so the map grows a week at a time.
+   The cart link is undocumented, so its template can be overridden by "link" in the file. */
+let WMDOC=null,wmOpen=false;const WMDRAFT={};
+const WM_LINK="https://affil.walmart.com/cart/addToCart?items={items}";
+function wmId(v){const t=String(v==null?"":v).trim(),m=t.match(/\/ip\/(?:[^/?#]*\/)?(\d{4,15})(?:[/?#]|$)/)||t.match(/^(\d{4,15})$/);return m?m[1]:null}
+function wmName(v){const m=String(v||"").match(/\/ip\/([^/?#]+)\/\d{4,15}/);if(!m)return"";try{return decodeURIComponent(m[1]).replace(/-+/g," ").trim().slice(0,120)}catch(x){return""}}
+/* How many to put in the cart: a fixed qty, or the list's amount over one package's size
+   ("per": {"oz":40} or {"each":12}), rounded up; anything it cannot read is one. */
+function wmQty(it,m){if(m.qty>0)return Math.min(99,Math.round(m.qty));const per=m.per||{};let n=0;
+  for(const[u,q]of Object.entries(it.amt||{})){const z=+per[u||"each"];if(z>0)n=Math.max(n,Math.ceil(q/z-1e-9))}
+  return Math.min(99,Math.max(1,n))}
+function wmPlan(list,checks){const M=(WMDOC&&WMDOC.items)||{},out={cart:[],need:[],skip:[]};
+  list.forEach(it=>{if(it.sec==="Check the pantry"||checks.has(it.key))return;const m=M[it.key];
+    if(m&&m.skip)out.skip.push(it);else if(m&&wmId(m.id))out.cart.push({it,m,id:wmId(m.id),q:wmQty(it,m)});else out.need.push(it)});
+  return out}
+function wmLink(cart){const by=new Map();cart.forEach(c=>by.set(c.id,Math.min(99,(by.get(c.id)||0)+c.q)));
+  const t=WMDOC&&typeof WMDOC.link==="string"&&WMDOC.link.includes("{items}")?WMDOC.link:WM_LINK;
+  return t.replace("{items}",[...by].map(([id,q])=>id+"|"+q).join(","))}
+async function wmOp(o){try{const r=await fetch("api/walmart",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)});
+    if(!r.ok)throw 0;WMDOC=(await r.json()).walmart;renderShop();return true}
+  catch(x){toast("Didn't save. Check your connection.");return false}}
+function wmCard(wm){if(!wm.cart.length&&!wm.need.length&&!wm.skip.length)return"";
+  const slug=k=>"wm-"+esc(k).replace(/\W+/g,"-");
+  return`<div class="card wmcard"><h3>Walmart <small>${wm.cart.length} matched${wm.need.length?` · ${wm.need.length} to match`:""}</small></h3>
+   ${wm.need.length?`<ul class="wmlist">${wm.need.map(it=>`<li><span><b>${esc(it.name)}</b>${amountText(it)?`<em class="for">${esc(amountText(it))}</em>`:""}</span>
+     <a class="pill" href="https://www.walmart.com/search?q=${encodeURIComponent(it.name)}" target="_blank" rel="noopener">Find</a>
+     <button class="pill" data-wmskip="${esc(it.key)}" title="Not bought at Walmart" aria-label="${esc(it.name)} isn't bought at Walmart">Skip</button>
+     <form class="wmform" data-wmkey="${esc(it.key)}"><input id="${slug(it.key)}" type="text" inputmode="url" autocomplete="off" placeholder="Product link or item #" value="${esc(WMDRAFT[it.key]||"")}" aria-label="Walmart product for ${esc(it.name)}"><button class="pill">Save</button></form></li>`).join("")}</ul>`:""}
+   ${wm.cart.length?`<details class="wmdone"${wmOpen?" open":""}><summary>Matched (${wm.cart.length})</summary><ul class="wmlist">${wm.cart.map(c=>`<li><span><b class="amt">${c.q}×</b> ${esc(c.m.name||c.it.name)}<em class="for">${esc(c.it.name)} · <a href="https://www.walmart.com/ip/${c.id}" target="_blank" rel="noopener">#${c.id}</a></em></span>
+     <button class="pill" data-wmdel="${esc(c.it.key)}">Change</button></li>`).join("")}</ul></details>`:""}
+   ${wm.skip.length?`<div class="wmskips">Not from Walmart: ${wm.skip.map(it=>`<button class="pill" data-wmdel="${esc(it.key)}" aria-label="Match ${esc(it.name)} at Walmart after all">${esc(it.name)} ↺</button>`).join("")}</div>`:""}</div>`}
 /* The list is shared: picks and ticks live in shop.json on the server, sent as one small
    operation per tap so two phones in two aisles both land. Keyed to the plan's start date. */
 let SHOPDOC=null,clearArm=0;
@@ -838,15 +882,17 @@ function renderShop(){
   const groups=order.map(s=>[s,list.filter(i=>i.sec===s).sort((a,b)=>a.name.localeCompare(b.name))]).filter(g=>g[1].length);
   const shopCount=list.filter(i=>i.sec!=="Check the pantry"),got=shopCount.filter(i=>checks.has(i.key)).length;
   const armedClear=Date.now()-clearArm<3000;
+  const wm=wmPlan(list,checks);
   $("#main").innerHTML=`<section class="shop">
    <div class="phead"><div><div class="eyebrow">Shopping list · Through ${esc(DAYS[parseISO(shopThrough()).getDay()])}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
-    <div class="head-actions"><button class="cook" id="copyList">Copy list</button></div></div>
+    <div class="head-actions">${wm.cart.length?`<a class="cook" id="toWalmart" href="${esc(wmLink(wm.cart))}" target="_blank" rel="noopener">Walmart cart · ${wm.cart.length}</a>`:""}<button class="${wm.cart.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
    <div class="thru" role="group" aria-label="Shop through">${[0,1,2,3,4,5,6].map(i=>{const iso=addD(todayISO(),i),d=parseISO(iso),th=shopThrough();
      return`<button class="td${iso<=th?" on":""}${iso===th?" end":""}" data-thru="${iso}" aria-pressed="${iso<=th}" aria-label="Shop through ${DAYS[d.getDay()]}"><span>${DAYS[d.getDay()][0]}</span><b>${d.getDate()}</b></button>`}).join("")}</div>
    ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
        <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
      :`<div class="card"><p class="m">Pick at least one meal below to build the list.</p></div>`}
+   ${ids.length?wmCard(wm):""}
    ${got?`<button class="pill unchk" id="clearChecks">${armedClear?"Tap again to uncheck all":"Uncheck all"}</button>`:""}
    <div class="card"><h3>Meals on this list <small>${R.filter(r=>picked(r,st)).length} of ${R.length}</small></h3>
     <div class="mealpick row">${R.map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}" title="${esc(r.short||r.name)}" aria-label="${esc((r.day||"")+" "+(r.short||r.name))}">
@@ -860,6 +906,10 @@ let toastT=null;function toast(msg){const t=$("#toast");t.textContent=msg;t.hidd
 document.addEventListener("click",async e=>{if(view()!=="shop")return;
   const td=e.target.closest("[data-thru]");if(td){shopOp({op:"through",iso:td.dataset.thru});return}
   const mp=e.target.closest("[data-mp]");if(mp){shopOp({op:"pick",key:mp.dataset.mp,on:mp.getAttribute("aria-pressed")!=="true"});return}
+  if(e.target.closest("#toWalmart")){const n=wmPlan(buildList([...new Set(R.filter(r=>picked(r,shopState())).map(r=>r.id))]),shopState().checks).need.length;
+    toast(n?"Opening Walmart. "+n+" item"+(n>1?"s aren't":" isn't")+" matched yet.":"Opening Walmart. Check the cart before you check out.");return}
+  const ws=e.target.closest("[data-wmskip]");if(ws){wmOp({key:ws.dataset.wmskip,skip:true});return}
+  const wd=e.target.closest("[data-wmdel]");if(wd){wmOp({key:wd.dataset.wmdel,remove:true});return}
   if(e.target.closest("#clearChecks")){if(Date.now()-clearArm<3000){clearArm=0;shopOp({op:"clear"})}else{clearArm=Date.now();renderShop();setTimeout(()=>{if(view()==="shop")renderShop()},3100)}return}
   const lab=e.target.closest(".shopgroup label");if(lab){e.preventDefault();const inp=lab.querySelector("input"),key=inp.dataset.key,on=!shopState().checks.has(key);
     if(on){let p;try{p=navigator.clipboard.writeText(inp.dataset.copy)}catch(x){p=Promise.reject()}
@@ -869,6 +919,12 @@ document.addEventListener("click",async e=>{if(view()!=="shop")return;
     try{await navigator.clipboard.writeText(txt);msg.textContent="Copied. Paste it into Notes, a text, or your grocery app."}
     catch(x){const ta=$("#copyArea");ta.value=txt;ta.classList.add("show");ta.focus();ta.select();msg.textContent="Copying was blocked here. The list is selected below: press ⌘C (or tap Copy)."}}
 });
+document.addEventListener("input",e=>{const f=e.target.closest&&e.target.closest(".wmform");if(f)WMDRAFT[f.dataset.wmkey]=e.target.value});
+document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches(".wmdone"))wmOpen=e.target.open},true);
+document.addEventListener("submit",async e=>{const f=e.target.closest(".wmform");if(!f)return;e.preventDefault();
+  const key=f.dataset.wmkey,v=f.querySelector("input").value,id=wmId(v);
+  if(!id){toast("That isn't a Walmart product link or item number.");return}
+  if(await wmOp({key,id,name:wmName(v)})){delete WMDRAFT[key];toast("Matched. It goes in the cart now.")}});
 document.addEventListener("change",e=>{if(view()!=="shop"||!e.target.matches("[data-key]"))return;
   shopOp({op:"check",key:e.target.dataset.key,on:e.target.checked})});
 
@@ -1116,7 +1172,7 @@ function KitchenDB(){
     if(!st.ok){DBERR=st.error==="data_dir_missing"?"The data folder "+st.dataDir+" isn't there. Is the network share mounted?":"The recipe folder couldn't be read.";
       rev=null;fan(s=>s[1]&&s[1](new Error(st.error)));return}
     DBERR="";rev=st.rev;applySettings(st.settings);
-    SHOPDOC=st.shop||null;TIMERS=st.timers||[];PUSH=!!st.push;drawTray();
+    SHOPDOC=st.shop||null;WMDOC=st.walmart||null;TIMERS=st.timers||[];PUSH=!!st.push;drawTray();
     // A plan being edited here wins until its save lands; then the file is the truth again.
     if(planPending){st={...st,week:WEEKDOC}}else{WEEKREV=st.weekRev;if(view()==="plan"&&!armed&&!(drag&&drag.active))plan=null}
     last=st;
