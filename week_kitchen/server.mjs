@@ -4,6 +4,7 @@
 //   DATA_DIR/week.json          the current week plan
 //   DATA_DIR/shop.json          the shared shopping list state for that week
 //   DATA_DIR/timers.json        running kitchen timers (so they outlive a reload)
+//   DATA_DIR/walmart.json       shopping-list item -> the Walmart product actually bought
 //   DATA_DIR/recipes/<id>.json  one recipe per file
 import http from "node:http";
 import fs from "node:fs/promises";
@@ -29,6 +30,7 @@ const WEEK = path.join(DATA_DIR, "week.json");
 const SETTINGS = path.join(DATA_DIR, "settings.json");
 const SHOP = path.join(DATA_DIR, "shop.json");
 const TIMERS = path.join(DATA_DIR, "timers.json");
+const WALMART = path.join(DATA_DIR, "walmart.json");
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const MAX_BODY = 256 * 1024;
 
@@ -85,7 +87,7 @@ async function tag(f) { try { const s = await fs.stat(f); return s.mtimeMs + ":"
 // inotify events for changes made by another machine, so the client polls this instead.
 async function revision() {
   const parts = [];
-  for (const f of [WEEK, SETTINGS, SHOP, TIMERS]) parts.push(f + (await tag(f)));
+  for (const f of [WEEK, SETTINGS, SHOP, TIMERS, WALMART]) parts.push(f + (await tag(f)));
   try {
     for (const n of (await fs.readdir(RECIPES)).sort()) {
       if (!n.endsWith(".json")) continue;
@@ -117,6 +119,7 @@ async function state() {
   const { recipes, bad } = await loadRecipes();
   return { ok: true, rev: await revision(), weekRev: await tag(WEEK), now: Date.now(), recipes,
            week: await readJSON(WEEK), shop: await readJSON(SHOP).catch(() => null),
+           walmart: await readJSON(WALMART).catch(() => null),
            timers: timers.list, push: TIMER_NOTIFY.length > 0 && !!HA_API,
            settings: (await readJSON(SETTINGS).catch(() => null)) || {}, bad };
 }
@@ -166,6 +169,39 @@ async function shopOp(op) {
     s.updated = new Date().toISOString();
     await writeJSON(SHOP, s);
     return s;
+  });
+}
+
+/* ---------- Walmart item map: one shopping-list key -> the product actually bought ----------
+   { link?, items: { "<key>": { id, name?, per?: { "<unit>|each": size }, qty? } | { skip: true } } }
+   The page sends one key at a time; the file is also fine to edit by hand. An id is the number
+   at the end of a walmart.com/ip/... link, so a pasted link is accepted and the number kept. */
+function walmartId(v) {
+  const t = String(v ?? "").trim();
+  const m = t.match(/\/ip\/(?:[^/?#]*\/)?(\d{4,15})(?:[/?#]|$)/) || t.match(/^(\d{4,15})$/);
+  return m ? m[1] : null;
+}
+async function walmartOp(op) {
+  const key = isObj(op) && typeof op.key === "string" ? op.key.trim().slice(0, 120) : "";
+  if (!key) throw Object.assign(new Error("bad_walmart"), { code: 400 });
+  return serial(async () => {
+    let w = await readJSON(WALMART).catch(() => null);
+    if (!isObj(w)) w = {};
+    if (!isObj(w.items)) w.items = {};
+    if (op.remove) delete w.items[key];
+    else if (op.skip) w.items[key] = { skip: true };
+    else {
+      const id = walmartId(op.id);
+      if (!id) throw Object.assign(new Error("bad_walmart_id"), { code: 400 });
+      const e = { id };
+      if (typeof op.name === "string" && op.name.trim()) e.name = op.name.trim().slice(0, 120);
+      const old = w.items[key];
+      if (isObj(old) && old.id === id) { if (old.per) e.per = old.per; if (old.qty) e.qty = old.qty; if (!e.name && old.name) e.name = old.name; }
+      w.items[key] = e;
+    }
+    w.updated = new Date().toISOString();
+    await writeJSON(WALMART, w);
+    return w;
   });
 }
 
@@ -387,6 +423,11 @@ async function handle(req, res) {
   if (req.method === "POST" && p === "/api/shop") {
     const s = await shopOp(await body(req));
     return send(res, 200, { ok: true, shop: s, rev: await revision() });
+  }
+
+  if (req.method === "POST" && p === "/api/walmart") {
+    const w = await walmartOp(await body(req));
+    return send(res, 200, { ok: true, walmart: w, rev: await revision() });
   }
 
   if (req.method === "POST" && p === "/api/timers") {

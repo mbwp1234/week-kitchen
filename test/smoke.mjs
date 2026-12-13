@@ -58,6 +58,28 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   check("full-fat and plain oat milk merge into one line", L.filter(i => /oat milk/i.test(i.name)).length === 1 && by("oat milk") != null);
   check("5 eggs read as plural", by("large eggs") && by("large eggs").amt[""] === 5);
   void P; }
+// The Walmart cart pieces, run for real.
+{ const a = page.indexOf("let WMDOC="), b = page.indexOf("async function wmOp");
+  const W = new Function("esc", page.slice(a, b) + "\nreturn {wmId,wmName,wmQty,wmPlan,wmLink,set:d=>{WMDOC=d}};")(s => String(s));
+  check("wmId reads a product link", W.wmId("https://www.walmart.com/ip/Great-Value-Oats/10315479?from=x") === "10315479" && W.wmId("10315479") === "10315479" && W.wmId("https://www.walmart.com/search?q=oats") === null);
+  check("wmName reads the product name from the link", W.wmName("https://www.walmart.com/ip/Great-Value-Oats-42-oz/10315479") === "Great Value Oats 42 oz");
+  check("24 eggs at 12 a carton is 2", W.wmQty({ amt: { "": 24 } }, { per: { each: 12 } }) === 2);
+  check("5 eggs at 12 a carton is 1", W.wmQty({ amt: { "": 5 } }, { per: { each: 12 } }) === 1);
+  check("no size reads as one", W.wmQty({ amt: { cup: 3 } }, {}) === 1 && W.wmQty({ amt: {} }, { per: { oz: 40 } }) === 1);
+  check("a fixed qty wins", W.wmQty({ amt: { "": 24 } }, { qty: 3, per: { each: 12 } }) === 3);
+  W.set({ items: { "oat milk": { id: "111111" }, "egg": { id: "222222", per: { each: 12 } }, "salt": { id: "333333" }, "tortilla": { skip: true } } });
+  const list = [{ key: "oat milk", sec: "Dairy & eggs", amt: { cup: 2 } }, { key: "egg", sec: "Dairy & eggs", amt: { "": 13 } },
+                { key: "salt", sec: "Check the pantry", amt: {} }, { key: "tortilla", sec: "Bread & tortillas", amt: {} },
+                { key: "lime", sec: "Produce", amt: { "": 2 } }, { key: "apple", sec: "Produce", amt: {} }];
+  const pl = W.wmPlan(list, new Set(["apple"]));
+  check("cart: matched, unticked, not pantry", pl.cart.map(c => c.id + "x" + c.q).join() === "111111x1,222222x2");
+  check("need: unmatched and unticked only", pl.need.map(i => i.key).join() === "lime");
+  check("skip: marked not-at-Walmart", pl.skip.map(i => i.key).join() === "tortilla");
+  check("one link carries every item and quantity", W.wmLink(pl.cart) === "https://affil.walmart.com/cart/addToCart?items=111111|1,222222|2");
+  check("two list lines on one product add up", W.wmLink([{ id: "9999", q: 1 }, { id: "9999", q: 2 }]).endsWith("items=9999|3"));
+  W.set({ link: "https://www.walmart.com/x?i={items}", items: {} });
+  check("the link template can be overridden from the file", W.wmLink([{ id: "9999", q: 1 }]) === "https://www.walmart.com/x?i=9999|1");
+}
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wk-"));
 fs.mkdirSync(path.join(dir, "recipes"));
@@ -141,6 +163,23 @@ try {
   check("five simultaneous ticks all land", sh.checks.length === 5 && sh.week === "2026-01-04");
   r = await op({ week: "2026-01-04", op: "check", key: "c", on: false });
   check("untick removes only that item", r.body.shop.checks.length === 4 && !r.body.shop.checks.includes("c"));
+  // ---- Walmart item map ----
+  const wmo = o => J("/api/walmart", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(o) });
+  const wmRev0 = (await J("/api/rev")).body.rev;
+  r = await wmo({ key: "creamy peanut butter", id: "https://www.walmart.com/ip/Great-Value-Creamy-Peanut-Butter-40-oz/10315479?classType=REGULAR", name: "GV PB" });
+  check("a pasted product link is saved as its item number", r.status === 200 && r.body.walmart.items["creamy peanut butter"].id === "10315479");
+  check("the map moves the revision (other phones pick it up)", (await J("/api/rev")).body.rev !== wmRev0);
+  check("state carries the map", (await J("/api/state")).body.walmart.items["creamy peanut butter"].name === "GV PB");
+  check("a non-Walmart link is refused", (await wmo({ key: "x", id: "https://example.com/ip/thing" })).status === 400);
+  check("a missing key is refused", (await wmo({ id: "123456" })).status === 400);
+  const hand = JSON.parse(fs.readFileSync(path.join(dir, "walmart.json"))); hand.items["egg"] = { id: "145051970", per: { each: 12 } };
+  fs.writeFileSync(path.join(dir, "walmart.json"), JSON.stringify(hand));
+  r = await wmo({ key: "egg", id: "145051970" });
+  check("re-saving the same product keeps hand-set sizes", r.body.walmart.items.egg.per.each === 12);
+  r = await wmo({ key: "salt", skip: true });
+  check("not-at-Walmart is remembered", r.body.walmart.items.salt.skip === true);
+  r = await wmo({ key: "salt", remove: true });
+  check("and can be undone", !("salt" in r.body.walmart.items) && r.body.walmart.items.egg.id === "145051970");
   r = await op({ week: "2026-01-04", op: "pick", key: "any:soup", on: false });
   check("meal skip recorded", r.body.shop.pick["any:soup"] === false && r.body.shop.checks.length === 4);
   r = await op({ week: "2026-01-11", op: "check", key: "z", on: true });

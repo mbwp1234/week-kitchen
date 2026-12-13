@@ -19,6 +19,7 @@ data_dir/
   week.json              written by the planner
   shop.json              the shared shopping list (picks and checkmarks) for the planned week
   timers.json            running kitchen timers
+  walmart.json           optional: list item -> the Walmart product you buy (see below)
   recipes/<id>.json      one recipe per file; <id> is lowercase letters, digits, - and _
 ```
 
@@ -30,6 +31,29 @@ portion" step), plus optional `kid` (note), `warn`, `leftovers`, `art`, `loved`,
 
 The page may only change `loved` and `lastCooked` on a recipe, and may rewrite `week.json`.
 Recipe content is edited in the files. Changes made to the files show up within a few seconds.
+
+## Walmart cart
+
+The shopping list can fill a Walmart cart in one tap. `walmart.json` maps each list item (by its
+key, the lowercase singular name the list merges on) to a Walmart item number, the digits at the
+end of a `walmart.com/ip/...` link:
+
+```json
+{ "items": {
+    "creamy peanut butter": { "id": "10315479", "name": "Great Value Creamy Peanut Butter, 40 oz" },
+    "egg": { "id": "172844767", "per": { "each": 18 } },
+    "oat milk": { "id": "911697164", "qty": 1 },
+    "salt": { "skip": true } } }
+```
+
+`per` is one package's size in the list's own units (`each` for a plain count), so 24 eggs at 18 a
+carton is 2; `qty` fixes the count; anything else is one. `skip` marks an item not bought there.
+Items with no match are listed under the list with a search link and a box to paste the product
+link, so the map fills in as new meals appear. Pantry items and ticked items never go in the cart.
+
+The cart link (`https://affil.walmart.com/cart/addToCart?items=<id>|<qty>,...`) is undocumented;
+if Walmart changes it, set `"link"` in the file to a new template with `{items}` in it. An item
+that is out of stock arrives in the cart marked unavailable, so look the cart over before checkout.
 
 Two people can use it at once. The shopping list is shared and every tap is applied on its own,
 so ticks from two phones both land. A week-plan save that was built on an older plan (the other
