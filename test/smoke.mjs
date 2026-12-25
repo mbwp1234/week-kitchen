@@ -46,20 +46,24 @@ check("a step's own hint wins over the heat level's", page.includes("s.hint||(h?
 check("page column can never grow wider than the screen", page.includes(".wrap{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr)"));
 check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && page.includes("data-made"));
 // The shopping-list parser, run for real on lines like the ones that went wrong.
-{ const a = page.indexOf("const FR="), b = page.indexOf("\n/* Walmart:");
-  const P = new Function(page.slice(a, b) + "\nreturn {buildList,sectionOf,parseIng};")();
+{ const listJs = fs.readFileSync(path.join(APP, "www", "list.js"), "utf8");
+  const P = new Function(listJs + "\nreturn {buildList,sectionOf,parseIng};")();
   const LIBT = { m: { short: "M", ing: ["½ red bell pepper, diced", "1 cup full-fat oat milk", "4 large eggs", "Black pepper"] },
                  n: { short: "N", ing: ["⅓ cup plain oat milk", "1 large egg", "Pepper", "1 can (28 oz) diced tomatoes"] } };
-  const L = new Function("LIB", page.slice(a, b) + "\nreturn buildList;")(LIBT)(["m", "n"]);
+  const L = new Function("LIB", listJs + "\nreturn buildList;")(LIBT)(["m", "n"]);
   const by = n => L.find(i => i.name.toLowerCase() === n.toLowerCase());
   check("red bell pepper is produce, not pantry", by("red bell pepper") && by("red bell pepper").sec === "Produce");
   check("plain pepper is still pantry", by("pepper") && by("pepper").sec === "Check the pantry");
   check("black pepper is still pantry", by("black pepper") && by("black pepper").sec === "Check the pantry");
   check("full-fat and plain oat milk merge into one line", L.filter(i => /oat milk/i.test(i.name)).length === 1 && by("oat milk") != null);
   check("5 eggs read as plural", by("large eggs") && by("large eggs").amt[""] === 5);
-  const L2 = new Function("LIB", page.slice(a, b) + "\nreturn buildList;")({ v: { short: "V", ing: ["2 cups grated carrot and zucchini (about 2 carrots + 1 small zucchini)", "1 cup rice + 2 cups broth", "Salt; pepper"] } })(["v"]);
+  const L2 = new Function("LIB", listJs + "\nreturn buildList;")({ v: { short: "V", ing: ["2 cups grated carrot and zucchini (about 2 carrots + 1 small zucchini)", "1 cup rice + 2 cups broth", "Salt; pepper"] } })(["v"]);
   check("a + inside brackets does not split the line", L2.some(i => /^grated carrot and zucchini$/i.test(i.name)) && !L2.some(i => /\(|\)/.test(i.name)));
   check("a + or ; outside brackets still splits", L2.some(i => /rice/i.test(i.name)) && L2.some(i => /broth/i.test(i.name)) && L2.some(i => /^salt$/i.test(i.name)) && L2.some(i => /^pepper$/i.test(i.name)));
+  const L3 = new Function("LIB", listJs + "\nreturn buildList;")(LIBT)(["m"], ["Oat Milk", "Paper towels", "Black pepper", "12 bananas"]), b3 = n => L3.find(i => i.name.toLowerCase() === n);
+  check("a hand item a meal also needs is one line", L3.filter(i => /oat milk/i.test(i.name)).length === 1 && L3.some(i => /oat milk/i.test(i.name) && i.hand && i.meals.size === 1));
+  check("a hand item no meal needs gets its own line", b3("paper towels") && b3("paper towels").hand && !b3("paper towels").meals.size);
+  check("a pantry basic asked for by hand is something to buy", b3("black pepper").sec !== "Check the pantry");
   void P; }
 // The Walmart order pieces, run for real.
 { const a = page.indexOf("let WMDOC="), b = page.indexOf("async function wmOp");
@@ -313,6 +317,57 @@ try {
   const pg = await fetch(u4("/")).then(r => r.text()), dj = await fetch(u4("/dish.js"));
   check("the page loads the shared dish renderer", /<script src="dish.js"><\/script>/.test(pg) && dj.status === 200 && /function dish\(/.test(await dj.text()));
   srv4.kill(); fake.close();
+
+  // ---- the house grocery list: a pretend Home Assistant to-do list that drops nothing by itself ----
+  { const G = "todo.test_list", gdir = fs.mkdtempSync(path.join(os.tmpdir(), "wkg-")); let todo = [{ uid: "u1", summary: "Paper towels", status: "needs_action" }], n = 1, down = false;
+    fs.mkdirSync(path.join(gdir, "recipes"));
+    fs.writeFileSync(path.join(gdir, "recipes/soup.json"), JSON.stringify({ name: "Soup", short: "Soup", ing: ["2 cups oat milk", "3 carrots", "Salt"] }));
+    fs.writeFileSync(path.join(gdir, "week.json"), JSON.stringify({ label: "T", nights: [{ recipe: "soup", iso: null }] }));
+    const sent = [];
+    const hass = http.createServer((q, res) => { let b = ""; q.on("data", c => b += c); q.on("end", () => {
+      const d = JSON.parse(b || "{}"), out = o => res.end(JSON.stringify(o));
+      if (q.url === "/config") return out({ time_zone: "UTC" });
+      if (q.url === "/states/" + G) return out({ state: down ? "unavailable" : String(todo.filter(t => t.status === "needs_action").length) });
+      if (q.url.startsWith("/services/todo/get_items")) return out({ service_response: { [G]: { items: todo } } });
+      const svc = (q.url.match(/^\/services\/todo\/(\w+)$/) || [])[1];
+      if (svc) { sent.push(svc + ":" + d.item); const it = todo.find(t => t.uid === d.item);
+        if (svc === "add_item") todo.push({ uid: "u" + (++n), summary: d.item, status: "needs_action" });
+        else if (svc === "remove_item") todo = todo.filter(t => t !== it); else if (it) it.status = d.status; }
+      out([]); }); });
+    await new Promise(ok => hass.listen(0, ok));
+    const P5 = PORT + 4, srv5 = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: gdir, PORT: String(P5), INGRESS_ONLY: "0", HA_API: `http://127.0.0.1:${hass.address().port}`, HA_TOKEN: "tok", GROCERY_LIST: G, GROCERY_MS: "80", GROCERY_SETTLE: "200" }, stdio: ["ignore", "pipe", "inherit"] });
+    await new Promise(ok => srv5.stdout.once("data", ok));
+    const K = async (p, d) => { const r = await fetch(`http://127.0.0.1:${P5}${p}`, d ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(d) } : {}); return r.json(); };
+    const until = async f => { for (let i = 0; i < 60; i++) { if (await f()) return true; await new Promise(ok => setTimeout(ok, 50)); } return false; };
+    const has = (re, st) => todo.some(t => re.test(t.summary) && t.status === (st || "needs_action")), checks = async () => (await K("/api/state")).shop.checks;
+    check("grocery: the plan's items go on the to-do list", await until(() => has(/oat milk/i) && has(/carrot/i)));
+    check("grocery: pantry basics do not", !has(/salt/i));
+    check("grocery: a hand item reaches the shopping list", (await K("/api/state")).grocery.items.join() === "Paper towels");
+    await new Promise(ok => setTimeout(ok, 500));
+    check("grocery: a settled list is left alone", sent.length === 2);
+    todo.find(t => /oat/i.test(t.summary)).status = "completed";
+    check("grocery: a tick there is a tick here", await until(async () => (await checks()).includes("oat milk")));
+    await K("/api/shop", { week: "rolling", op: "check", key: "carrot", on: true });
+    check("grocery: a tick here is a tick there", await until(() => has(/carrot/i, "completed")));
+    await K("/api/shop", { week: "rolling", op: "check", key: "carrot", on: false });
+    check("grocery: unticking puts it back", await until(() => has(/carrot/i)));
+    await K("/api/grocery", { name: "  Dish   soap " });
+    check("grocery: an item typed here goes there", await until(() => has(/^Dish soap$/)));
+    todo = todo.filter(t => t.summary !== "Dish soap");
+    check("grocery: an item dropped there counts as bought", await until(async () => (await checks()).includes("dish soap")));
+    await K("/api/grocery", { name: "Dish soap" });
+    check("grocery: asking again asks again", await until(() => has(/^Dish soap$/)) && !(await checks()).includes("dish soap"));
+    down = true; const before = sent.length;
+    check("grocery: an unreachable list says so", await until(async () => (await K("/api/state")).grocery.ok === false));
+    check("grocery: and nothing is ticked or sent meanwhile", sent.length === before && !(await checks()).includes("carrot"));
+    down = false; await until(async () => (await K("/api/state")).grocery.ok);
+    const keep = todo; todo = []; await new Promise(ok => setTimeout(ok, 330)); todo = keep;
+    await new Promise(ok => setTimeout(ok, 300));
+    check("grocery: one empty answer does not tick everything", !(await checks()).includes("carrot"));
+    await K("/api/shop", { week: "rolling", op: "pick", key: "any:soup", on: false });
+    check("grocery: taking the meal off takes its items back, not yours", await until(() => !has(/carrot/i)) && has(/Paper towels/) && has(/Dish soap/));
+    check("grocery: never deletes what a person added", !sent.some(x => x === "remove_item:u1"));
+    srv5.kill(); hass.close(); fs.rmSync(gdir, { recursive: true, force: true }); }
 
   const srv3 = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT + 2) }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise(ok => srv3.stdout.once("data", ok));

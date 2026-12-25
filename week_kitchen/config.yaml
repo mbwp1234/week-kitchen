@@ -1,5 +1,5 @@
 name: Week Kitchen
-version: "0.14.0"
+version: "0.15.0"
 slug: week_kitchen
 description: Weekly meal plan, recipe box, shopping list and cook mode, kept as JSON files in a folder you choose.
 url: https://github.com/mbwp1234/week-kitchen
@@ -25,8 +25,10 @@ options:
   data_dir: /share/recipes
   timer_notify: []
   tonight_sensor: true
+  grocery_list: ""
 schema:
   data_dir: str
   timer_notify:
     - str
   tonight_sensor: bool
+  grocery_list: str?

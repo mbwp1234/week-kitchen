@@ -188,6 +188,7 @@ button.rart{border:0;width:100%;cursor:pointer;padding:8px 40px}
 .copyarea.show{display:block}
 .shopgroup label{cursor:copy}
 .wmform{display:flex;gap:6px;min-width:0}
+.addform{margin:0 0 12px}
 .wmform input{flex:1;min-width:0;font-size:16px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
 a.pill{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
 a.cook{text-decoration:none}
@@ -545,6 +546,7 @@ h1,h2,h3{letter-spacing:-.02em}
 <div class="cm wms" id="wms" hidden role="dialog" aria-modal="true" aria-label="Walmart order"></div>
 
 <script src="dish.js"></script>
+<script src="list.js"></script>
 <script>
 const HEAT={
   H:{lv:5,name:"High",hint:"Only for bringing water or soup to a boil."},
@@ -815,68 +817,7 @@ document.addEventListener("click",e=>{if(view()!=="plan")return;
 });
 document.addEventListener("keydown",e=>{if(view()==="plan"&&e.key==="Escape"&&armed){armed=null;renderPlan()}});
 
-/* ---------- shopping list from the plan ----------
-   Pick which planned meals to shop for; ingredients are combined (same item + same unit add up),
-   sorted by store section, with pantry basics listed separately to check at home. */
-const FR={"½":.5,"¼":.25,"¾":.75,"⅓":1/3,"⅔":2/3,"⅛":.125};
-const UNITS=["packages","package","lb","lbs","oz","cups","cup","tbsp","tsp","cans","can","bags","bag","jars","jar","heads","head","bunches","bunch","packs","pack","pinch"];
-const UNIT1={packages:"package",lbs:"lb",cups:"cup",cans:"can",bags:"bag",jars:"jar",heads:"head",bunches:"bunch",packs:"pack"};
-const SECTIONS=[
- ["Frozen",/\b(frozen|tater tot)/],
- ["Canned & dry goods",/\b(coconut milk|breadcrumb|crushed tomato|diced tomato|tomato sauce|tomato paste|spaghetti)/],
- ["Produce",/\b(onion|garlic|carrot|celery|lemon|lime|potato|avocado|broccoli|scallion|green onion|cucumber|bell pepper|apple|banana|cilantro|parsley|basil|lettuce|spinach|ginger|mushroom|zucchini|cabbage|fresh|tomato|berr|blueberr|strawberr|lettuce)/],
- ["Meat & seafood",/\b(chicken thigh|chicken breast|beef|pork|sausage|shrimp|salmon|turkey|bacon|steak|ground)/],
- ["Dairy & eggs",/\b(egg|milk|butter|yogurt|cheese|cream)/],
- ["Bread & tortillas",/\b(tortilla|bread|bun|pita|wrap)/],
- ["Canned & dry goods",/\b(can|beans|broth|stock|rice|orzo|pasta|penne|noodle|lentil|flour|oats|tomato)/],
-];
-const PANTRY=/\b(salt|black pepper|^pepper\b|oil|spray|cumin|chili powder|thyme|paprika|oregano|red pepper flakes|soy sauce|mayo|vinegar|honey|sugar|cinnamon|garlic powder|onion powder|sriracha|hot sauce|seasoning|curry powder|baking powder|baking soda|vanilla|sesame seed|maple syrup|pickle|ketchup|mustard|syrup)/;
-const SKIP=/\bwater\b|\(from |leftover/;
-function num(s){s=s.trim();let m=s.match(/^(\d+)?\s*([½¼¾⅓⅔⅛])?/);if(!m||(!m[1]&&!m[2]))return null;return(+(m[1]||0))+(m[2]?FR[m[2]]:0)}
-function fmtNum(n){const w=Math.floor(n),f=n-w;let best="",d=1;for(const[k,v]of Object.entries(FR))if(Math.abs(f-v)<d){d=Math.abs(f-v);best=k}
-  if(f<.06)return String(w);if(f>.94)return String(w+1);return(w?w:"")+best}
-function parseIng(raw){
-  let s=raw.replace(/^for [a-z]+:\s*/i,"").replace(/\([^)]*\)/g,"").replace(/\s+/g," ").trim();
-  let note="";const c=s.indexOf(",");if(c>0){note=s.slice(c+1).trim();s=s.slice(0,c).trim()}
-  const m=s.match(/^((?:\d+\s*)?[½¼¾⅓⅔⅛]?)(?:\s*[–-]\s*((?:\d+\s*)?[½¼¾⅓⅔⅛]?))?\s+(.*)$/);
-  let qty=null,unit="",name=s;
-  if(m&&(m[1].trim())){qty=num(m[2]&&m[2].trim()?m[2]:m[1]);name=m[3];
-    const w=name.split(" ")[0].toLowerCase();if(UNITS.includes(w)){unit=UNIT1[w]||w;name=name.slice(w.length).trim()}}
-  name=name.replace(/^of\s+/,"").replace(/\s+for (the |adult |serving).*$/i,"").trim();name=name.charAt(0).toUpperCase()+name.slice(1);
-  const sing=w=>/oes$/.test(w)?w.slice(0,-2):/ies$/.test(w)?w.slice(0,-3)+"y":/(ch|sh|ss|x)es$/.test(w)?w.slice(0,-2):/ss$/.test(w)?w:/s$/.test(w)&&w.length>3?w.slice(0,-1):w;
-  const key=name.toLowerCase().replace(/\b(large|medium|small|raw|plain|full-fat|unsweetened|low-sodium|burrito-size|long-grain|cold)\b/g,"").replace(/[^a-z0-9 -]/g,"").split(/\s+/).filter(Boolean).map(sing).join(" ");
-  return{qty,unit,name,key,note};
-}
-function sectionOf(key,name){const t=(key+" "+name).toLowerCase();if(PANTRY.test(t))return"Check the pantry";
-  for(const[s,re]of SECTIONS)if(re.test(t))return s;return"Other"}
-/* "A + B" and "A; B" are two things to buy, but not inside brackets: "(about 2 carrots + 1 zucchini)"
-   is a note on one thing, and splitting there leaves half a bracket on each side. */
-function splitIng(line){const out=[];let d=0,cur="";
-  for(let i=0;i<line.length;i++){const c=line[i];if(c==="(")d++;else if(c===")")d=Math.max(0,d-1);
-    if(!d&&c===";"){out.push(cur);cur="";while(line[i+1]===" ")i++;continue}
-    if(!d&&c===" "&&line[i+1]==="+"&&line[i+2]===" "){out.push(cur);cur="";i+=2;continue}
-    cur+=c}
-  out.push(cur);return out}
-function buildList(ids){
-  const items={};
-  ids.forEach(id=>{const r=LIB[id];if(!r)return;
-    r.ing.forEach(line=>splitIng(line).forEach(part=>{if(!part.trim()||SKIP.test(part.toLowerCase()))return;
-      const p=parseIng(part);if(!p.key)return;const sec=sectionOf(p.key,p.name);
-      const it=items[p.key]||(items[p.key]={key:p.key,name:p.name,names:new Set(),sec,amt:{},loose:false,meals:new Set()});it.names.add(p.name);
-      if(p.qty!=null)it.amt[p.unit]=(it.amt[p.unit]||0)+p.qty;else it.loose=true;
-      it.meals.add(r.short||r.name)}))});
-  return Object.values(items).map(it=>({...it,name:shopName(it)}));
-}
-/* One display name per merged line: "Full-fat oat milk" + "Plain oat milk" read as "Oat milk";
-   "Large egg" + "Large eggs" with 24 of them read as "Large eggs". */
-function shopName(it){const ns=[...it.names],plural=Object.entries(it.amt).some(([u,q])=>!u&&q>1);
-  if(ns.length<2)return ns[0]||it.name;
-  const base=new Set(ns.map(n=>n.toLowerCase().replace(/s$/,"")));
-  if(base.size===1)return ns.find(n=>/s$/.test(n)===plural)||ns[0];
-  const k=it.key.charAt(0).toUpperCase()+it.key.slice(1);return plural&&!/s$/.test(k)?k+"s":k}
-const PL={cup:"cups",can:"cans",bag:"bags",jar:"jars",head:"heads",bunch:"bunches",pack:"packs"};
-function amountText(it){if(it.sec==="Check the pantry")return"";
-  return Object.entries(it.amt).map(([u,q])=>fmtNum(q)+(u?" "+(q>1&&PL[u]?PL[u]:u):"")).join(" + ")}
+/* The shopping list itself (buildList, amountText) is list.js: the server runs the same file. */
 /* Walmart: walmart.json (on the server, beside the recipes) maps a list key to the product the
    house actually buys. Unticked, non-pantry items with a match go to the cart in one link; the
    ones without a match are listed to match once, so the map grows a week at a time.
@@ -913,7 +854,7 @@ function wmOptions(m){const o=(m&&Array.isArray(m.options)?m.options:[]).filter(
 async function wmOp(o){try{const r=await fetch("api/walmart",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o)});
     if(!r.ok)throw 0;WMDOC=(await r.json()).walmart;renderShop();drawWms();return true}
   catch(x){toast("Didn't save. Check your connection.");return false}}
-function wmData(){const st=shopState(),ids=[...new Set(R.filter(r=>picked(r,st)).map(r=>r.id))];return wmRows(buildList(ids),st.checks,wmSel())}
+function wmData(){const st=shopState(),ids=[...new Set(R.filter(r=>picked(r,st)).map(r=>r.id))];return wmRows(buildList(ids,handItems()),st.checks,wmSel())}
 const wmImg=(src,cls)=>/^https:\/\/i\d\.walmartimages\.com\//.test(src||"")?`<img class="${cls||"wimg"}" src="${esc(src)}?odnHeight=200&odnWidth=200&odnBg=FFFFFF" alt="" loading="lazy" referrerpolicy="no-referrer">`:"";
 const TICK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function wmRowHTML(r){const k=esc(r.it.key),amt=amountText(r.it);
@@ -964,7 +905,8 @@ document.addEventListener("keydown",e=>{if(WMS&&e.key==="Escape"){if(WMS.pick){W
 addEventListener("hashchange",()=>{if(WMS)closeWms()});
 /* The list is shared: picks and ticks live in shop.json on the server, sent as one small
    operation per tap so two phones in two aisles both land. Keyed to the plan's start date. */
-let SHOPDOC=null,clearArm=0;
+let SHOPDOC=null,clearArm=0,GROC=null;   // GROC: the house grocery list, {ok,items:[name]}, or null when none is linked
+const handItems=()=>GROC&&GROC.items||[];
 const weekKey=()=>"rolling";
 const mealKey=r=>(r.iso||"any")+":"+r.id;
 function shopState(){const d=SHOPDOC&&SHOPDOC.week===weekKey()?SHOPDOC:{pick:{},checks:[]};return{pick:d.pick||{},checks:new Set(d.checks||[])}}
@@ -988,35 +930,37 @@ async function shopOp(op){
 function renderShop(){
   if(view()!=="shop")return;
   if(dbState==="loading"&&!WEEKDOC){$("#main").innerHTML=emptyState("Opening the recipe box…",loadNote||"Loading this week's plan.");return}
-  if(!R.length){$("#main").innerHTML=emptyState("Nothing planned yet","Put a few meals on the plan, then come back for the list.",'<button class="cook" data-go="plan">Plan →</button>');return}
+  if(!R.length&&!GROC){$("#main").innerHTML=emptyState("Nothing planned yet","Put a few meals on the plan, then come back for the list.",'<button class="cook" data-go="plan">Plan →</button>');return}
   const st=shopState(),checks=st.checks;
   const ids=[...new Set(R.filter(r=>picked(r,st)).map(r=>r.id))];
-  const list=buildList(ids);
+  const list=buildList(ids,handItems());
   const groups=SHOP_ORDER.map(s=>[s,list.filter(i=>i.sec===s).sort((a,b)=>a.name.localeCompare(b.name))]).filter(g=>g[1].length);
   const shopCount=list.filter(i=>i.sec!=="Check the pantry"),got=shopCount.filter(i=>checks.has(i.key)).length;
   const armedClear=Date.now()-clearArm<3000;
   $("#main").innerHTML=`<section class="shop">
    <div class="phead"><div><div class="eyebrow">Shopping list · ${esc(dayLabel([0,1,2,3,4,5,6].map(i=>addD(todayISO(),i)).concat(["any"]).filter(iso=>{const ms=dayMeals(iso);return ms.length&&ms.some(r=>picked(r,st))})))}</div><h2>${got}/${shopCount.length} in the cart</h2></div>
-    <div class="head-actions">${ids.length?`<button class="cook" id="wmOpen">Walmart order</button>`:""}<button class="${ids.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
+    <div class="head-actions">${list.length?`<button class="cook" id="wmOpen">Walmart order</button>`:""}<button class="${list.length?"pill":"cook"}" id="copyList">Copy list</button></div></div>
    <div class="thru${dayMeals("any").length?" withany":""}" role="group" aria-label="Days to shop for">${[0,1,2,3,4,5,6].map(i=>addD(todayISO(),i)).concat(dayMeals("any").length?["any"]:[]).map(iso=>{const any=iso==="any",d=any?null:parseISO(iso);
      const ms=dayMeals(iso),on=ms.length>0&&ms.some(r=>picked(r,st)),nm=any?"Anytime":DAYS[d.getDay()];
      return`<button class="td${on?" on":""}${ms.length?"":" none"}${any?" anyd":""}" data-day="${iso}"${ms.length?` aria-pressed="${on}"`:' aria-disabled="true"'} aria-label="${nm}${ms.length?": "+esc(ms.map(r=>r.short||r.name).join(", "))+(on?", on the list":", not on the list"):", nothing planned"}"><span>${any?"Any":nm[0]}</span><b>${any?"time":d.getDate()}</b>
        <span class="tdm" aria-hidden="true">${ms.map(r=>`<i class="tmd">${dish(r)}</i><em>${esc(r.short||r.name)}</em>`).join("")}</span></button>`}).join("")}</div>
    ${dayMeals("any").length>1?`<div class="anypick" role="group" aria-label="Anytime meals"><span class="eyebrow">Anytime</span><div class="mealpick">${dayMeals("any").map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}"><span class="mpthumb">${dish(r)}</span><b>${esc(r.short||r.name)}</b></button>`).join("")}</div></div>`:""}
-   ${ids.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
+   ${GROC?`<form class="wmform addform" id="addItem"><input type="text" id="addName" autocomplete="off" enterkeyhint="done" maxlength="80" placeholder="Add an item" aria-label="Add an item" value="${esc(ADDTXT)}"><button class="pill">Add</button></form>`:""}
+   ${list.length?groups.map(([s,items])=>`<div class="card shopgroup ${s==="Check the pantry"?"pantry":""}"><h3>${s}${s==="Check the pantry"?' <small>basics you probably have</small>':""}</h3>
      <ul class="ing">${items.map(it=>`<li><label><input type="checkbox" id="sh-${esc(it.key).replace(/\W+/g,"-")}" data-key="${esc(it.key)}" data-copy="${esc(it.name)}" ${checks.has(it.key)?"checked":""}>
-       <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
-     :`<div class="card"><p class="m">Pick at least one meal below to build the list.</p></div>`}
+       <span><b class="amt">${esc(amountText(it))}</b> ${esc(it.name)}<em class="for">${esc([...it.meals].concat(it.hand&&!it.meals.size?["Added by hand"]:[]).join(" · "))}</em></span></label></li>`).join("")}</ul></div>`).join("")
+     :`<div class="card"><p class="m">${R.length?"Pick at least one meal below to build the list.":"Nothing to buy."}</p></div>`}
    ${got?`<button class="pill unchk" id="clearChecks">${armedClear?"Tap again to uncheck all":"Uncheck all"}</button>`:""}
    <div class="card"><h3>Meals on this list <small>${R.filter(r=>picked(r,st)).length} of ${R.length}</small></h3>
     <div class="mealpick row">${R.map(r=>`<button class="mp" data-mp="${esc(mealKey(r))}" aria-pressed="${picked(r,st)}" title="${esc(r.short||r.name)}" aria-label="${esc((r.day||"")+" "+(r.short||r.name))}">
       <span class="mpthumb">${dish(r)}</span></button>`).join("")}</div></div>
    <textarea id="copyArea" class="copyarea" readonly aria-label="Shopping list text"></textarea>
-   <p class="foot" id="shopMsg">Tap an item to check it off and copy its name, ready to paste into a store search. The list is shared: everyone sees the same checkmarks.</p></section>`;
+   <p class="foot" id="shopMsg">Tap an item to check it off and copy its name, ready to paste into a store search. The list is shared: everyone sees the same checkmarks${GROC?(GROC.ok?", and it matches the house grocery list":". The house grocery list can't be reached right now"):""}.</p></section>`;
   if(WMS)drawWms();
   $("#main").dataset.listText=groups.filter(g=>g[0]!=="Check the pantry").map(([s,items])=>s+"\n"+items.filter(i=>!checks.has(i.key)).map(i=>"- "+(amountText(i)?amountText(i)+" ":"")+i.name).join("\n")).join("\n\n")
     +(groups.some(g=>g[0]==="Check the pantry")?"\n\nCheck the pantry\n"+groups.find(g=>g[0]==="Check the pantry")[1].map(i=>"- "+i.name).join("\n"):"");
 }
+let ADDTXT="";
 let toastT=null;function toast(msg){const t=$("#toast");t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},2600)}
 document.addEventListener("click",async e=>{if(view()!=="shop")return;
   const td=e.target.closest("[data-day]");if(td){const ms=dayMeals(td.dataset.day);if(!ms.length)return;
@@ -1032,8 +976,13 @@ document.addEventListener("click",async e=>{if(view()!=="shop")return;
     try{await navigator.clipboard.writeText(txt);msg.textContent="Copied. Paste it into Notes, a text, or your grocery app."}
     catch(x){const ta=$("#copyArea");ta.value=txt;ta.classList.add("show");ta.focus();ta.select();msg.textContent="Copying was blocked here. The list is selected below: press ⌘C (or tap Copy)."}}
 });
-document.addEventListener("input",e=>{const f=e.target.closest&&e.target.closest(".wmform");if(f)WMDRAFT[f.dataset.wmkey]=e.target.value});
+document.addEventListener("input",e=>{const f=e.target.closest&&e.target.closest(".wmform");if(f&&f.id==="addItem")ADDTXT=e.target.value;else if(f)WMDRAFT[f.dataset.wmkey]=e.target.value});
 document.addEventListener("submit",async e=>{const f=e.target.closest(".wmform");if(!f)return;e.preventDefault();
+  if(f.id==="addItem"){const name=ADDTXT.trim();if(!name)return;ADDTXT="";
+    try{const r=await fetch("api/grocery",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({name})});if(!r.ok)throw 0;
+      const d=await r.json();GROC=d.grocery;SHOPDOC=d.shop;renderShop()}
+    catch(x){ADDTXT=name;renderShop();toast("Didn't save. Check your connection.")}
+    const i=$("#addName");if(i)i.focus();return}
   const key=f.dataset.wmkey,v=f.querySelector("input").value,id=wmId(v);
   if(!id){toast("That isn't a Walmart product link or item number.");return}
   if(await wmOp({key,id,name:wmName(v)})){delete WMDRAFT[key];const s=wmSel();delete s.qty[key];wmSave(s);if(WMS){WMS.pick=null;drawWms(WMS.top)}toast("Saved. That's the product for it now.")}});
@@ -1294,7 +1243,7 @@ function KitchenDB(){
     if(!st.ok){DBERR=st.error==="data_dir_missing"?"The data folder "+st.dataDir+" isn't there. Is the network share mounted?":"The recipe folder couldn't be read.";
       rev=null;fan(s=>s[1]&&s[1](new Error(st.error)));return}
     DBERR="";rev=st.rev;applySettings(st.settings);
-    SHOPDOC=st.shop||null;WMDOC=st.walmart||null;TIMERS=st.timers||[];PUSH=!!st.push;drawTray();
+    SHOPDOC=st.shop||null;GROC=st.grocery||null;WMDOC=st.walmart||null;TIMERS=st.timers||[];PUSH=!!st.push;drawTray();
     // A plan being edited here wins until its save lands; then the file is the truth again.
     if(planPending){st={...st,week:WEEKDOC}}else{WEEKREV=st.weekRev;if(view()==="plan"&&!armed&&!(drag&&drag.active))plan=null}
     last=st;

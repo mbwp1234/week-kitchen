@@ -31,6 +31,7 @@ const SETTINGS = path.join(DATA_DIR, "settings.json");
 const SHOP = path.join(DATA_DIR, "shop.json");
 const TIMERS = path.join(DATA_DIR, "timers.json");
 const WALMART = path.join(DATA_DIR, "walmart.json");
+const GROCERY = path.join(DATA_DIR, "grocery.json");
 const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const MAX_BODY = 256 * 1024;
 
@@ -54,8 +55,12 @@ const TIMER_NOTIFY = (process.env.TIMER_NOTIFY ? process.env.TIMER_NOTIFY.split(
   .filter(e => /^[a-z0-9_]+$/.test(e.svc));
 const TONIGHT_SENSOR = OPT.tonight_sensor === false || process.env.TONIGHT_SENSOR === "0" ? null : "sensor.week_kitchen_tonight";
 
+// A to-do list in Home Assistant to keep in step with the shopping list ("" = none).
+const LIST_ENTITY = (v => /^todo\.[a-z0-9_]+$/.test(v) && HA_API ? v : null)(String(process.env.GROCERY_LIST || OPT.grocery_list || "").trim());
+
 const PAGE = readFileSync(path.join(HERE, "www", "index.html"));
 const DISH_JS = readFileSync(path.join(HERE, "www", "dish.js"));
+const LIST_JS = readFileSync(path.join(HERE, "www", "list.js"));
 // The page's own dish renderer, run here too, so the dashboard sensors carry the exact
 // picture the app draws. A new shape in dish.js needs no other change anywhere.
 const DISH = (() => {
@@ -87,13 +92,14 @@ async function tag(f) { try { const s = await fs.stat(f); return s.mtimeMs + ":"
 // inotify events for changes made by another machine, so the client polls this instead.
 async function revision() {
   const parts = [];
-  for (const f of [WEEK, SETTINGS, SHOP, TIMERS, WALMART]) parts.push(f + (await tag(f)));
+  for (const f of [WEEK, SETTINGS, SHOP, TIMERS, WALMART, GROCERY]) parts.push(f + (await tag(f)));
   try {
     for (const n of (await fs.readdir(RECIPES)).sort()) {
       if (!n.endsWith(".json")) continue;
       parts.push(n + (await tag(path.join(RECIPES, n))));
     }
   } catch { parts.push("recipes-"); }
+  parts.push("grocery" + groceryOk);
   let h = 2166136261;
   for (const ch of parts.join("|")) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
   return (h >>> 0).toString(36);
@@ -119,6 +125,7 @@ async function state() {
   const { recipes, bad } = await loadRecipes();
   return { ok: true, rev: await revision(), weekRev: await tag(WEEK), now: Date.now(), recipes,
            week: await readJSON(WEEK), shop: await readJSON(SHOP).catch(() => null),
+           grocery: await groceryState(),
            walmart: await readJSON(WALMART).catch(() => null),
            timers: timers.list, push: TIMER_NOTIFY.length > 0 && !!HA_API,
            settings: (await readJSON(SETTINGS).catch(() => null)) || {}, bad };
@@ -161,7 +168,11 @@ async function shopOp(op) {
     else if (op.op === "pick" && Array.isArray(op.keys) && op.keys.length && op.keys.length <= 20 && op.keys.every(k => typeof k === "string" && k.length <= 120))
       op.keys.forEach(k => { s.pick[k] = !!op.on; });
     else if (op.op === "pick" && key) s.pick[key] = !!op.on;
-    else if (op.op === "clear") checks.clear();
+    else if (op.op === "clear") {
+      checks.clear();
+      // A hand-added thing that was bought is finished with; "uncheck all" must not ask for it again.
+      if (LIST_ENTITY) { const g = await groceryDoc(); for (const [k, b] of Object.entries(g.items)) if (b.hand && b.done) delete g.items[k]; await writeJSON(GROCERY, g); }
+    }
     else if (op.op === "through" && typeof op.iso === "string" && ISO.test(op.iso)) {
       s.through = op.iso;
       for (const k of Object.keys(s.pick)) if (/^\d{4}-/.test(k)) delete s.pick[k];
@@ -356,6 +367,147 @@ async function markOpened(recipe, iso) {
   });
 }
 
+/* ---------- the house grocery list ----------
+   One list, two doors: what the plan needs is put on a Home Assistant to-do list (so it is in
+   the grocery app and on every phone), and what people add there by hand joins the shopping
+   list and the Walmart order. A tick on either side is a tick on both.
+
+   grocery.json remembers what both sides last agreed on, one entry per list key:
+     { name, done, hand, seen, at }
+   `hand` = a person put it there, so it is theirs: it is ticked off here, never deleted.
+   `seen` = it has shown up on the to-do list since we added it.
+   Whichever side differs from that memory is the side that changed. A to-do list may drop a
+   finished item instead of marking it, so an entry missing from two reads in a row counts as
+   done; when EVERY entry goes missing at once that is more likely a list that failed to load,
+   and it takes ten. */
+const GROCERY_MS = +process.env.GROCERY_MS || 30e3;
+const HAND_KEEP = 12 * 36e5;                               // a bought hand item stays, ticked, this long
+const SETTLE = +process.env.GROCERY_SETTLE || 120e3;       // the list may lag our own write by this much
+let groceryOk = null, grocBusy = false, grocAgain = false;
+const grocMiss = {}, grocPushed = {};
+const LISTER = (() => {
+  try {
+    const ctx = vm.createContext({ LIB: {} });
+    vm.runInContext(LIST_JS.toString("utf8"), ctx, { filename: "list.js", timeout: 2000 });
+    return ctx;
+  } catch (e) { console.error("list.js", e.message); return null; }
+})();
+const listKey = name => LISTER ? LISTER.parseIng(String(name)).key : "";
+async function groceryDoc() {
+  const g = await readJSON(GROCERY);   // a failed read throws: an empty memory would undo everyone's ticks
+  return isObj(g) && isObj(g.items) ? g : { items: {} };
+}
+async function groceryState() {
+  if (!LIST_ENTITY) return null;
+  return { ok: groceryOk !== false, items: Object.values((await groceryDoc().catch(() => ({ items: {} }))).items).filter(b => b.hand).map(b => b.name) };
+}
+async function groceryAdd(o) {
+  const name = isObj(o) && typeof o.name === "string" ? o.name.replace(/\s+/g, " ").trim().slice(0, 80) : "", key = listKey(name);
+  if (!key) throw Object.assign(new Error("bad_item"), { code: 400 });
+  return serial(async () => {
+    const g = await groceryDoc(), b = g.items[key];
+    if (b && !b.done) b.hand = true;                       // already on it
+    else g.items[key] = { name, done: false, hand: true, seen: false, at: Date.now() };
+    const s = await readJSON(SHOP).catch(() => null);      // asked for again: it is not in the cart
+    if (isObj(s) && Array.isArray(s.checks) && s.checks.includes(key)) { s.checks = s.checks.filter(k => k !== key); await writeJSON(SHOP, s); }
+    await writeJSON(GROCERY, g);
+  });
+}
+// What the plan needs right now, by the page's own rules (picked meals, next seven days).
+async function planLines(shop) {
+  const week = await readJSON(WEEK), today = isoIn(await houseZone()), end = addDays(today, 6);
+  const pick = isObj(shop) && isObj(shop.pick) ? shop.pick : {}, lib = {};
+  for (const n of (week && Array.isArray(week.nights) ? week.nights : [])) {
+    if (!isObj(n) || !ID.test(n.recipe || "")) continue;
+    if (n.iso && (n.iso < today || n.iso > end)) continue;
+    const k = (n.iso || "any") + ":" + n.recipe;
+    if (k in pick && !pick[k]) continue;
+    const r = await readJSON(path.join(RECIPES, n.recipe + ".json"));
+    if (r) lib[n.recipe] = { ...r, ing: Array.isArray(r.ing) ? r.ing : [] };
+  }
+  LISTER.LIB = lib;
+  return LISTER.buildList(Object.keys(lib));
+}
+function reconcile(g, shop, lines, remote, now) {
+  const checks = new Set(Array.isArray(shop.checks) ? shop.checks : []), acts = [], open = {}, closed = {};
+  for (const it of remote) { const k = listKey(it.summary); if (k) ((it.status === "completed" ? closed : open)[k] ||= []).push(it); }
+  const want = {}, onList = new Set();
+  for (const l of lines) { onList.add(l.key); if (l.sec !== "Check the pantry") want[l.key] = l; }
+  const live = Object.entries(g.items).filter(([k, b]) => b.seen && !b.done);
+  const allGone = live.length > 2 && live.every(([k]) => !open[k]);
+  const add = (k, b) => { acts.push({ k, svc: "add_item", data: { item: b.name } }); b.seen = false; b.sent = now; b.at = now; };
+  const finish = k => (open[k] || []).forEach(it => acts.push({ k, svc: "update_item", data: { item: it.uid || it.summary, status: "completed" } }));
+
+  for (const k of Object.keys(open)) {
+    const b = g.items[k];
+    if (!b) g.items[k] = { name: open[k][0].summary, done: false, hand: true, seen: true, at: now };
+    if (!b) checks.delete(k);                              // newly asked for by a person: not in the cart yet
+  }
+  for (const k of Object.keys(want)) if (!g.items[k]) {
+    const b = g.items[k] = { name: want[k].name, done: checks.has(k), hand: false, seen: false, at: now };
+    if (!b.done) add(k, b);
+  }
+  for (const [k, b] of Object.entries(g.items)) {
+    const here = !!open[k], ticked = checks.has(k), quiet = now - (grocPushed[k] || 0) < SETTLE;
+    if (!want[k] && !b.hand) {                             // the meal went: take back what we put there
+      if (here && !b.done) open[k].forEach(it => acts.push({ k, svc: "remove_item", data: { item: it.uid || it.summary } }));
+      if (!onList.has(k)) checks.delete(k);
+      delete g.items[k]; delete grocMiss[k]; continue;
+    }
+    if (here && !b.done) b.seen = true;
+    if (ticked !== b.done) {                               // changed here
+      b.done = ticked; b.at = now; delete grocMiss[k];
+      if (ticked) finish(k);
+      else if (closed[k]) { acts.push({ k, svc: "update_item", data: { item: closed[k][0].uid || closed[k][0].summary, status: "needs_action" } }); b.seen = false; b.sent = now; }
+      else if (!here) add(k, b);
+      continue;
+    }
+    if (!b.done && !here) {
+      if (!b.seen) { if (!b.sent || now - b.sent > SETTLE * 5) add(k, b); }   // not there yet: send it, and again if it never lands
+      else if ((grocMiss[k] = (grocMiss[k] || 0) + 1) >= (allGone ? 10 : 2)) { b.done = true; b.at = now; checks.add(k); delete grocMiss[k]; }
+    } else {
+      delete grocMiss[k];
+      if (b.done && here && !quiet) { b.done = false; b.seen = true; b.at = now; checks.delete(k); }   // put back on the list there
+    }
+    if (b.done && b.hand && now - b.at > HAND_KEEP) {
+      if (want[k]) b.hand = false; else { delete g.items[k]; checks.delete(k); }
+    }
+  }
+  for (const k of [...checks]) if (!onList.has(k) && !g.items[k]) checks.delete(k);   // last week's ticks
+  shop.checks = [...checks];
+  return acts;
+}
+async function syncGrocery() {
+  if (!LIST_ENTITY || !LISTER) return;
+  if (grocBusy) { grocAgain = true; return; }
+  grocBusy = true;
+  try {
+    const st = await (await ha("GET", "/states/" + LIST_ENTITY)).json();
+    if (!st || !/^\d+$/.test(String(st.state))) throw new Error(LIST_ENTITY + " is " + (st && st.state));
+    const got = await (await ha("POST", "/services/todo/get_items?return_response", { entity_id: LIST_ENTITY, status: ["needs_action", "completed"] })).json();
+    const box = got && got.service_response && got.service_response[LIST_ENTITY];
+    if (!box || !Array.isArray(box.items)) throw new Error("no items in the answer");
+    const acts = await serial(async () => {
+      const shop0 = await readJSON(SHOP), g = await groceryDoc();
+      const shop = isObj(shop0) ? shop0 : { week: "rolling", pick: {}, checks: [] };
+      const was = JSON.stringify([g, shop.checks || []]);
+      const lines = await planLines(shop);
+      const a = reconcile(g, shop, lines, box.items.filter(i => i && typeof i.summary === "string"), Date.now());
+      if (JSON.stringify([g, shop.checks]) !== was) { await writeJSON(GROCERY, g); await writeJSON(SHOP, shop); }
+      return a;
+    });
+    for (const a of acts) { grocPushed[a.k] = Date.now(); await ha("POST", "/services/todo/" + a.svc, { entity_id: LIST_ENTITY, ...a.data }); }
+    if (acts.length) console.log(new Date().toISOString(), "grocery list:", acts.length, "change(s)");
+    groceryOk = true;
+  } catch (e) {
+    if (groceryOk !== false) console.error(new Date().toISOString(), "grocery", e.message);
+    groceryOk = false;
+  } finally {
+    grocBusy = false;
+    if (grocAgain) { grocAgain = false; setTimeout(syncGrocery, 50); }
+  }
+}
+
 /* ---------- the dinner sensors, for dashboards and briefs ----------
    sensor.week_kitchen_tonight and sensor.week_kitchen_tomorrow, each carrying its dish as
    finished SVG (`svg`) drawn by dish.js — one picture per sensor, so neither nears HA's
@@ -407,6 +559,7 @@ async function handle(req, res) {
   const p = url.pathname.replace(/\/+$/, "") || "/";
 
   if (req.method === "GET" && (p === "/" || p === "/index.html")) return send(res, 200, PAGE, "text/html; charset=utf-8");
+  if (req.method === "GET" && p === "/list.js") return send(res, 200, LIST_JS, "text/javascript; charset=utf-8");
   if (req.method === "GET" && p === "/dish.js") return send(res, 200, DISH_JS, "text/javascript; charset=utf-8");
   if (req.method === "GET" && p === "/api/rev") return send(res, 200, { rev: existsSync(DATA_DIR) ? await revision() : null, now: Date.now() });
   if (req.method === "GET" && p === "/api/state") return send(res, 200, await state());
@@ -438,7 +591,15 @@ async function handle(req, res) {
 
   if (req.method === "POST" && p === "/api/shop") {
     const s = await shopOp(await body(req));
+    syncGrocery();
     return send(res, 200, { ok: true, shop: s, rev: await revision() });
+  }
+
+  if (req.method === "POST" && p === "/api/grocery") {
+    if (!LIST_ENTITY) return send(res, 404, { error: "no_list" });
+    await groceryAdd(await body(req));
+    syncGrocery();
+    return send(res, 200, { ok: true, grocery: await groceryState(), shop: await readJSON(SHOP).catch(() => null), rev: await revision() });
   }
 
   if (req.method === "POST" && p === "/api/walmart") {
@@ -498,6 +659,7 @@ async function handle(req, res) {
 
 await loadTimers().catch(() => {});
 setInterval(() => tick().catch(() => {}), 1000);
+if (LIST_ENTITY) { setInterval(syncGrocery, GROCERY_MS); setTimeout(syncGrocery, Math.min(4000, GROCERY_MS)); }
 setInterval(pushTonight, 60e3); setTimeout(pushTonight, 3000);
 
 http.createServer((req, res) => {

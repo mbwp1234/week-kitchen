@@ -72,6 +72,7 @@ phone saved, or `week.json` was edited) is refused, and the page reloads the lat
 | `data_dir` | `/share/recipes` | Where the files live |
 | `timer_notify` | `[]` | Push a notification when a timer finishes. Each entry is a notify service (`mobile_app_my_phone`), sent for every timer, or `who=service`, sent only for timers that person started. `who` is matched against the Home Assistant user's id, login name or display name. Pushes are time-sensitive, so they ring through Focus and a locked screen, and are cleared when the timer is dismissed. |
 | `tonight_sensor` | `true` | Keep `sensor.week_kitchen_tonight` set to tonight's planned dinner (attributes: `recipe`, `short`, `time`, `week`). |
+| `grocery_list` | *(empty)* | A Home Assistant to-do list (`todo.my_groceries`) to keep in step with the shopping list. What the planned meals need is added to it, what people add to it by hand joins the shopping list and the Walmart order, and a tick on either side ticks both. Pantry basics are not added. Things you added by hand are ticked off, never deleted. |
 
 Timers live on the server: they survive a reload, show on every open device, and ring there.
 Cook mode keeps the screen awake while it is open.
