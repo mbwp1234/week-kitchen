@@ -1,3 +1,7 @@
+## 0.15.0
+- One grocery list: set the new `grocery_list` option to a Home Assistant to-do list and it stays in step with the shopping list, both ways. Things added by hand join the list and the Walmart order; a tick on either side ticks both.
+- Shop: add an item by typing it (when a grocery list is set).
+
 ## 0.14.0
 - Home goes back to the dashboard page you left (same tab, same place on the page) instead of always opening the top of Home.
 
