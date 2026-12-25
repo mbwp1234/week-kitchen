@@ -38,6 +38,7 @@ check("the dock is five even slots (Home + four tabs)", page.includes("grid-temp
 check("no backtick in style blocks", [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].every(m => !m[1].includes("`")));
 check("week save sends the week's own base revision", page.includes('"x-base-week":WEEKREV'));
 check("shopping list no longer kept in localStorage", !page.includes("store.get(shopKey") && page.includes('fetch("api/shop"'));
+check("the page marks itself busy while a timer is up, and says when it is a tablet", /if\(TIMERS\.length\)document\.documentElement\.dataset\.busy="timer"/.test(page) && /key,tablet:TABLET/.test(page));
 check("timers are server-held", page.includes('timerCall("POST","api/timers"') && !/let timers=\[\]/.test(page));
 check("wake lock is not behind a toggle", !page.includes("wantWake") && page.includes("releaseWake()"));
 check("a pull applies the week before the recipes (else a refused plan rebuilds from itself)", page.indexOf("subs.week.forEach(s=>s[0](snapW(st)))") >= 0 && page.indexOf("subs.week.forEach(s=>s[0](snapW(st)))") < page.indexOf("subs.recipes.forEach(s=>s[0](snapR(st)))"));
@@ -243,7 +244,7 @@ try {
     { recipe: "stew", day: "Y", date: "Y", iso: tmrw }, { recipe: "soup", day: "Z", date: "Z", iso: far }, { recipe: "soup", day: "Any", date: "Batch", iso: null }] }));
   const P4 = PORT + 3, u4 = p => `http://127.0.0.1:${P4}${p}`;
   const boot4 = () => { const p = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(P4), INGRESS_ONLY: "0",
-      HA_API: `http://127.0.0.1:${fake.address().port}`, HA_TOKEN: "tok", TIMER_NOTIFY: "alice=notify.mobile_app_a,mobile_app_all,bob=mobile_app_b,bad service" }, stdio: ["ignore", "pipe", "inherit"] });
+      HA_API: `http://127.0.0.1:${fake.address().port}`, HA_TOKEN: "tok", TIMER_NOTIFY: "alice=notify.mobile_app_a,mobile_app_all,bob=mobile_app_b,bad service,tablet=mobile_app_t" }, stdio: ["ignore", "pipe", "inherit"] });
     return new Promise(ok => p.stdout.once("data", () => ok(p))); };
   let srv4 = await boot4();
   const T = async (method, p, data, hdr) => { const r = await fetch(u4(p), { method, headers: { "content-type": "application/json", ...(hdr || {}) }, body: data ? JSON.stringify(data) : undefined }); return { status: r.status, body: await r.json() }; };
@@ -280,6 +281,11 @@ try {
   check("timer dismissed", r.status === 200 && r.body.timers.length === 0);
   check("dismissing unknown timer is 404", (await T("DELETE", "/api/timers/0123456789")).status === 404);
   check("rung push cleared from the lock screen", calls.some(c => c.body.message === "clear_notification" && c.body.data.tag === "wk-" + tid));
+  calls.length = 0;
+  await T("POST", "/api/timers", { label: "Shared", sec: 1, tablet: true }, { "x-remote-user-name": "Alice" });
+  await new Promise(ok => setTimeout(ok, 3600));
+  check("a timer started on a tablet also reaches the tablet target", calls.filter(c => c.path.startsWith("/services/notify/")).map(c => c.path.split("/").pop()).sort().join() === "mobile_app_a,mobile_app_all,mobile_app_t");
+  for (const x of (await T("GET", "/api/state")).body.timers) await T("DELETE", "/api/timers/" + x.id);
   // ---- the plan is a rolling seven days: past nights leave, unmade ones wait in notmade ----
   const ago = n => new Date(Date.parse(today + "T12:00:00Z") - n * 864e5).toISOString().slice(0, 10);
   const plus = n => new Date(Date.parse(today + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);

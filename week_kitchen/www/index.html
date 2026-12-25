@@ -1340,9 +1340,13 @@ function timerBtn(r,i,s,where){const key=r.id+":"+i,t=TIMERS.find(x=>x.key===key
 async function timerCall(method,url,body){try{const r=await fetch(url,{method,headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});
     const j=await r.json();if(j.timers)TIMERS=j.timers;if(!r.ok&&r.status!==404)throw 0}
   catch(x){toast("Couldn't reach the kitchen app. Timer not changed.")}drawTray();if(!$("#cm").hidden)drawCook()}
-function addTimer(label,sec,key){if(!PUSH&&!actx)unlockAudio();timerCall("POST","api/timers",{label,sec,key});
+function addTimer(label,sec,key){if(!PUSH&&!actx)unlockAudio();timerCall("POST","api/timers",{label,sec,key,tablet:TABLET});
   if(!PUSH)toast("Timer set. Keep this screen open.")}
+/* The kitchen iPad is signed in as one person but used by everyone, so its timers say so. */
+const TABLET=navigator.maxTouchPoints>1&&/iPad|Macintosh/.test(navigator.userAgent);
 function drawTray(){
+  /* Read from outside the frame: a wall tablet's "go home when idle" waits while a timer is up. */
+  if(TIMERS.length)document.documentElement.dataset.busy="timer";else delete document.documentElement.dataset.busy;
   $("#tray").innerHTML=[...TIMERS].sort((a,b)=>a.end-b.end).map(t=>{const left=(t.end-serverNow())/1000,rg=ringing(t);
     return`<div class="tmr ${rg?"ring":""}"><span class="l">${esc(t.label)}</span><span class="c">${rg?"Done":fmt(left)}</span>
     ${rg?"":`<button data-add="${t.id}">+1 min</button>`}<button data-del="${t.id}">${rg?"OK":"Cancel"}</button></div>`}).join("");

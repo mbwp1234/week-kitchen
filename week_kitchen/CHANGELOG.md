@@ -1,3 +1,7 @@
+## 0.16.0
+- `timer_notify` takes `tablet=service`: a phone to alert for any timer started on an iPad, whoever the iPad is signed in as.
+- The page marks itself busy while a timer is running or ringing, so a wall tablet's dashboard can stay on Kitchen until it is dismissed.
+
 ## 0.15.0
 - One grocery list: set the new `grocery_list` option to a Home Assistant to-do list and it stays in step with the shopping list, both ways. Things added by hand join the list and the Walmart order; a tick on either side ticks both.
 - Shop: add an item by typing it (when a grocery list is set).
