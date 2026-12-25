@@ -1,3 +1,6 @@
+## 0.14.0
+- Home goes back to the dashboard page you left (same tab, same place on the page) instead of always opening the top of Home.
+
 ## 0.13.4
 - Shop: an ingredient is split into two things to buy at " + " or ";" only outside brackets, so a note like "(about 2 carrots + 1 small zucchini)" no longer leaves half a bracket on the list.
 
