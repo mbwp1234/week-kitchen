@@ -47,7 +47,8 @@ const SUP_TOKEN = process.env.HA_API ? "" : supervisorToken();
 const HA_API = process.env.HA_API || (SUP_TOKEN ? "http://supervisor/core/api" : "");
 const HA_TOKEN = process.env.HA_TOKEN || SUP_TOKEN;
 // timer_notify entries: "notify_service" (always) or "who=notify_service" (only timers that
-// person started; who is matched against the HA user's login name, display name or id).
+// person started; who is matched against the HA user's login name, display name or id), or
+// "tablet=notify_service" (timers started on a tablet: a shared screen is signed in as one person).
 const TIMER_NOTIFY = (process.env.TIMER_NOTIFY ? process.env.TIMER_NOTIFY.split(",") : OPT.timer_notify || [])
   .map(s => String(s).trim()).filter(Boolean)
   .map(s => { const i = s.indexOf("="); return i < 0 ? { who: null, svc: s } : { who: s.slice(0, i).trim().toLowerCase(), svc: s.slice(i + 1).trim() }; })
@@ -251,7 +252,7 @@ async function ha(method, p, data) {
   return r;
 }
 function targetsFor(t) {
-  const names = [t.by && t.by.id, t.by && t.by.name, t.by && t.by.display].filter(Boolean).map(s => s.toLowerCase());
+  const names = [t.by && t.by.id, t.by && t.by.name, t.by && t.by.display, t.tablet && "tablet"].filter(Boolean).map(s => s.toLowerCase());
   return [...new Set(TIMER_NOTIFY.filter(e => !e.who || names.includes(e.who)).map(e => e.svc))];
 }
 async function notifyTimer(t, clear) {
@@ -612,7 +613,7 @@ async function handle(req, res) {
     const sec = Math.round(+b.sec);
     if (!(sec > 0 && sec <= 24 * 3600) || typeof b.label !== "string") return send(res, 400, { error: "bad_timer" });
     const t = { id: crypto.randomBytes(5).toString("hex"), label: b.label.slice(0, 120), end: Date.now() + sec * 1000,
-                key: typeof b.key === "string" ? b.key.slice(0, 120) : null, by: who(req), rung: 0 };
+                key: typeof b.key === "string" ? b.key.slice(0, 120) : null, by: who(req), tablet: b.tablet === true, rung: 0 };
     await serial(async () => { timers.list.push(t); await saveTimers(); });
     return send(res, 200, { ok: true, timer: t, timers: timers.list, now: Date.now() });
   }
