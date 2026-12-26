@@ -496,6 +496,12 @@ h1,h2,h3{letter-spacing:-.02em}
 .recipe .head-actions .cook{order:-1;height:54px;padding:0 28px;font-size:17px;justify-content:center;background:var(--ink);color:var(--bg)}
 .recipe .head-actions .love,.recipe .head-actions .made{height:54px;border-radius:999px;padding:0 20px;background:color-mix(in srgb,var(--panel) 70%,transparent)}
 .recipe .head-actions .love[aria-pressed="true"]{color:var(--hot)}
+/* A tablet held upright: the words get the wider half, or every number breaks onto three lines. */
+@media (min-width:761px) and (max-width:1023px){
+ .recipe .head{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0 12px;padding:26px 28px}
+ .nums{gap:22px}.nums b{font-size:22px;white-space:nowrap}
+ .recipe .head-actions{flex-wrap:wrap}.recipe .head-actions .cook{flex:1 0 100%;white-space:nowrap}
+}
 .recipe .gearline{font-size:14px;color:color-mix(in srgb,var(--ink) 72%,transparent);margin:12px 0 0}
 
 .box .head{align-items:center}.box .head h2,.phead h2{font-size:clamp(28px,3.4vw,40px);font-weight:800;letter-spacing:-.035em;line-height:1.05}

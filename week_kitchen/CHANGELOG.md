@@ -1,3 +1,6 @@
+## 0.17.1
+- Tonight reads properly on a tablet held upright: the numbers and Start cooking stay on one line.
+
 ## 0.17.0
 - New look: Tonight, Recipes, Plan and Shop are built around the food, on phones and desktops.
 - The house bar: Home on the left, the app's own tabs, and Apps on the right, the same in every house app.
