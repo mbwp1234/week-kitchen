@@ -1,3 +1,8 @@
+## 0.17.0
+- New look: Tonight, Recipes, Plan and Shop are built around the food, on phones and desktops.
+- The house bar: Home on the left, the app's own tabs, and Apps on the right, the same in every house app.
+- Cook mode fits a phone's width.
+
 ## 0.16.0
 - `timer_notify` takes `tablet=service`: a phone to alert for any timer started on an iPad, whoever the iPad is signed in as.
 - The page marks itself busy while a timer is running or ringing, so a wall tablet's dashboard can stay on Kitchen until it is dismissed.
