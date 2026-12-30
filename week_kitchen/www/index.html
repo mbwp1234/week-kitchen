@@ -1582,7 +1582,7 @@ function drawCook(){
   $("#cmNext").onclick=()=>{const d=new Set(store.get("done:"+r.id,[]));d.add(cmIdx);store.set("done:"+r.id,[...d]);
     if(cmIdx<r.steps.length-1){cmIdx++;drawCook()}else{store.set("at:"+r.id,0);store.set("done:"+r.id,[]);store.set("ing:"+r.id,[]);closeCook();party(r);
       if(LIB[r.id]&&LIB[r.id].lastCooked!==todayISO())setMade(r.id,true)}};
-  document.querySelectorAll("#cm .bigtimer").forEach(b=>b.onclick=()=>{unlockAudio();if(!TIMERS.some(t=>t.key===b.dataset.tkey))addTimer(r.short+": "+s.h,s.t,b.dataset.tkey)});
+  document.querySelectorAll("#cm .bigtimer").forEach(b=>b.onclick=()=>{unlockAudio();if(!TIMERS.some(t=>t.key===b.dataset.tkey))addTimer(r.short+": "+s.h,s.t,b.dataset.tkey,s.h)});
 }
 document.addEventListener("keydown",e=>{if($("#cm").hidden)return;
   if(e.key==="Escape")closeCook();if(e.key==="ArrowRight")$("#cmNext").click();if(e.key==="ArrowLeft"&&cmIdx>0)$("#cmPrev").click()});
@@ -1600,7 +1600,7 @@ function timerBtn(r,i,s,where){const key=r.id+":"+i,t=TIMERS.find(x=>x.key===key
 async function timerCall(method,url,body){try{const r=await fetch(url,{method,headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});
     const j=await r.json();if(j.timers)TIMERS=j.timers;if(!r.ok&&r.status!==404)throw 0}
   catch(x){toast("Couldn't reach the kitchen app. Timer not changed.")}drawTray();if(!$("#cm").hidden)drawCook()}
-function addTimer(label,sec,key){if(!PUSH&&!actx)unlockAudio();timerCall("POST","api/timers",{label,sec,key,tablet:TABLET});
+function addTimer(label,sec,key,step){if(!PUSH&&!actx)unlockAudio();timerCall("POST","api/timers",{label,sec,key,step,tablet:TABLET});
   if(!PUSH)toast("Timer set. Keep this screen open.")}
 /* The kitchen iPad is signed in as one person but used by everyone, so its timers say so. */
 const TABLET=navigator.maxTouchPoints>1&&/iPad|Macintosh/.test(navigator.userAgent);
