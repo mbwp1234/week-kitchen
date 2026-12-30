@@ -13,6 +13,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
+import os from "node:os";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 function options() {
@@ -264,9 +265,24 @@ async function notifyTimer(t, clear) {
     catch (e) { console.error(new Date().toISOString(), "notify", svc, e.message); }
   }
 }
+// While a timer runs it is a Live Activity on the same phones: one push at the start and one per
+// change, and the phone counts down by itself. It has its own tag, so ending it never takes the
+// "Timer done" alert with it. Sends for one timer are queued: a cancel must not overtake its start.
+const PANEL = (h => /^[a-z0-9]+(-[a-z0-9]+)+$/.test(h) ? "/" + h.replace(/-/g, "_") : null)(process.env.PANEL_HOST || os.hostname());
+const liveQ = new Map();
+function liveTimer(t, on) {
+  const data = on ? { title: t.label || "Timer", message: "Kitchen timer",
+      data: { tag: "wk-live-" + t.id, live_update: true, chronometer: true, when: Math.round(t.end / 1000),
+              notification_icon: "mdi:chef-hat", notification_icon_color: "#F2A65A", ...(PANEL ? { url: PANEL } : {}) } }
+    : { message: "clear_notification", data: { tag: "wk-live-" + t.id } };
+  const job = (liveQ.get(t.id) || Promise.resolve()).then(() => Promise.all(targetsFor(t).map(svc =>
+    ha("POST", "/services/notify/" + svc, data).catch(e => console.error(new Date().toISOString(), "live", svc, e.message)))));
+  liveQ.set(t.id, job);
+  job.then(() => { if (liveQ.get(t.id) === job) liveQ.delete(t.id); });
+}
 async function tick() {
   const now = Date.now(); let dirty = false;
-  for (const t of timers.list) if (!t.rung && now >= t.end) { t.rung = now; dirty = true; notifyTimer(t, false); }
+  for (const t of timers.list) if (!t.rung && now >= t.end) { t.rung = now; dirty = true; notifyTimer(t, false); liveTimer(t, false); }
   const keep = timers.list.filter(t => !t.rung || now - t.rung < 3600e3);   // a forgotten ringing timer clears itself after an hour
   if (keep.length !== timers.list.length) { timers.list = keep; dirty = true; }
   if (dirty) await serial(saveTimers).catch(e => console.error("timers", e.message));
@@ -615,6 +631,7 @@ async function handle(req, res) {
     const t = { id: crypto.randomBytes(5).toString("hex"), label: b.label.slice(0, 120), end: Date.now() + sec * 1000,
                 key: typeof b.key === "string" ? b.key.slice(0, 120) : null, by: who(req), tablet: b.tablet === true, rung: 0 };
     await serial(async () => { timers.list.push(t); await saveTimers(); });
+    liveTimer(t, true);
     return send(res, 200, { ok: true, timer: t, timers: timers.list, now: Date.now() });
   }
   const tm = p.match(/^\/api\/timers\/([a-f0-9]{10})$/);
@@ -630,6 +647,7 @@ async function handle(req, res) {
       await saveTimers();
     });
     if (wasRung) notifyTimer(t, true);   // take the push off the lock screen too
+    if (req.method === "POST") liveTimer(t, true); else if (!wasRung) liveTimer(t, false);
     return send(res, 200, { ok: true, timers: timers.list, now: Date.now() });
   }
 
