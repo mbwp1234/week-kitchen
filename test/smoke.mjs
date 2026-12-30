@@ -237,17 +237,23 @@ try {
     { recipe: "stew", day: "Y", date: "Y", iso: tmrw }, { recipe: "soup", day: "Z", date: "Z", iso: far }, { recipe: "soup", day: "Any", date: "Batch", iso: null }] }));
   const P4 = PORT + 3, u4 = p => `http://127.0.0.1:${P4}${p}`;
   const boot4 = () => { const p = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(P4), INGRESS_ONLY: "0",
-      HA_API: `http://127.0.0.1:${fake.address().port}`, HA_TOKEN: "tok", TIMER_NOTIFY: "alice=notify.mobile_app_a,mobile_app_all,bob=mobile_app_b,bad service,tablet=mobile_app_t" }, stdio: ["ignore", "pipe", "inherit"] });
+      HA_API: `http://127.0.0.1:${fake.address().port}`, HA_TOKEN: "tok", PANEL_HOST: "abc123-week-kitchen", TIMER_NOTIFY: "alice=notify.mobile_app_a,mobile_app_all,bob=mobile_app_b,bad service,tablet=mobile_app_t" }, stdio: ["ignore", "pipe", "inherit"] });
     return new Promise(ok => p.stdout.once("data", () => ok(p))); };
   let srv4 = await boot4();
   const T = async (method, p, data, hdr) => { const r = await fetch(u4(p), { method, headers: { "content-type": "application/json", ...(hdr || {}) }, body: data ? JSON.stringify(data) : undefined }); return { status: r.status, body: await r.json() }; };
   r = await T("POST", "/api/timers", { label: "Soup: Simmer", sec: 1, key: "soup:3" }, { "x-remote-user-name": "Alice" });
   check("timer created with an end on the server clock", r.status === 200 && r.body.timer.end > Date.now() && r.body.timer.key === "soup:3");
-  const tid = r.body.timer.id;
+  const tid = r.body.timer.id, tEnd = r.body.timer.end;
   check("bad timer refused", (await T("POST", "/api/timers", { label: "x", sec: -5 })).status === 400);
   check("state says push is configured", (await T("GET", "/api/state")).body.push === true);
   await new Promise(ok => setTimeout(ok, 3600));
-  const pushes = calls.filter(c => c.path.startsWith("/services/notify/") && c.body.message !== "clear_notification");
+  const isLive = c => c.path.startsWith("/services/notify/") && String(c.body.data && c.body.data.tag).startsWith("wk-live-");
+  const pushes = calls.filter(c => c.path.startsWith("/services/notify/") && c.body.message !== "clear_notification" && !isLive(c));
+  const lives = calls.filter(isLive), started = lives.filter(c => c.body.data.live_update === true);
+  check("a running timer is a live activity on the same phones", started.map(c => c.path.split("/").pop()).sort().join() === "mobile_app_a,mobile_app_all"
+    && started.every(c => c.body.title === "Soup: Simmer" && c.body.data.chronometer === true && c.body.data.when === Math.round(tEnd / 1000)
+      && c.body.data.url === "/abc123_week_kitchen" && c.body.data.tag === "wk-live-" + tid));
+  check("the live activity ends when the timer rings, once per phone", lives.length === 4 && lives.slice(2).every(c => c.body.message === "clear_notification"));
   const to = pushes.map(c => c.path.split("/").pop()).sort().join();
   check("timer pushed to its starter and to the everyone-target, not to bob", to === "mobile_app_a,mobile_app_all");
   check("push is time-sensitive and tagged", pushes.every(c => c.auth === "Bearer tok" && c.body.data.push["interruption-level"] === "time-sensitive" && c.body.data.tag === "wk-" + tid));
@@ -274,10 +280,14 @@ try {
   check("timer dismissed", r.status === 200 && r.body.timers.length === 0);
   check("dismissing unknown timer is 404", (await T("DELETE", "/api/timers/0123456789")).status === 404);
   check("rung push cleared from the lock screen", calls.some(c => c.body.message === "clear_notification" && c.body.data.tag === "wk-" + tid));
+  await new Promise(ok => setTimeout(ok, 200));
+  const re = calls.filter(isLive).slice(4);
+  check("+1 min on a rung timer starts the live activity again, and dismissing ends it", re.length === 4
+    && re.slice(0, 2).every(c => c.body.data.live_update && c.body.data.when > tEnd / 1000 + 50) && re.slice(2).every(c => c.body.message === "clear_notification"));
   calls.length = 0;
   await T("POST", "/api/timers", { label: "Shared", sec: 1, tablet: true }, { "x-remote-user-name": "Alice" });
   await new Promise(ok => setTimeout(ok, 3600));
-  check("a timer started on a tablet also reaches the tablet target", calls.filter(c => c.path.startsWith("/services/notify/")).map(c => c.path.split("/").pop()).sort().join() === "mobile_app_a,mobile_app_all,mobile_app_t");
+  check("a timer started on a tablet also reaches the tablet target", calls.filter(c => c.path.startsWith("/services/notify/") && !isLive(c)).map(c => c.path.split("/").pop()).sort().join() === "mobile_app_a,mobile_app_all,mobile_app_t");
   for (const x of (await T("GET", "/api/state")).body.timers) await T("DELETE", "/api/timers/" + x.id);
   // ---- the plan is a rolling seven days: past nights leave, unmade ones wait in notmade ----
   const ago = n => new Date(Date.parse(today + "T12:00:00Z") - n * 864e5).toISOString().slice(0, 10);

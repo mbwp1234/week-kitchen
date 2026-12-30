@@ -1,3 +1,6 @@
+## 0.18.0
+- A running timer is a Live Activity on the phones in `timer_notify`: a countdown on the Lock Screen (and Dynamic Island) that follows added time, goes away when the timer is cancelled, and gives way to the "Timer done" alert. Needs Home Assistant 2026.7 and a current companion app.
+
 ## 0.17.1
 - Tonight reads properly on a tablet held upright: the numbers and Start cooking stay on one line.
 
