@@ -271,7 +271,7 @@ async function notifyTimer(t, clear) {
 const PANEL = (h => /^[a-z0-9]+(-[a-z0-9]+)+$/.test(h) ? "/" + h.replace(/-/g, "_") : null)(process.env.PANEL_HOST || os.hostname());
 const liveQ = new Map();
 function liveTimer(t, on) {
-  const data = on ? { title: t.label || "Timer", message: "Kitchen timer",
+  const data = on ? { title: t.step || t.label || "Timer", message: "Kitchen timer",
       data: { tag: "wk-live-" + t.id, live_update: true, chronometer: true, when: Math.round(t.end / 1000),
               notification_icon: "mdi:chef-hat", notification_icon_color: "#F2A65A", ...(PANEL ? { url: PANEL } : {}) } }
     : { message: "clear_notification", data: { tag: "wk-live-" + t.id } };
@@ -628,7 +628,7 @@ async function handle(req, res) {
     const b = await body(req);
     const sec = Math.round(+b.sec);
     if (!(sec > 0 && sec <= 24 * 3600) || typeof b.label !== "string") return send(res, 400, { error: "bad_timer" });
-    const t = { id: crypto.randomBytes(5).toString("hex"), label: b.label.slice(0, 120), end: Date.now() + sec * 1000,
+    const t = { id: crypto.randomBytes(5).toString("hex"), label: b.label.slice(0, 120), step: typeof b.step === "string" ? b.step.trim().slice(0, 120) : "", end: Date.now() + sec * 1000,
                 key: typeof b.key === "string" ? b.key.slice(0, 120) : null, by: who(req), tablet: b.tablet === true, rung: 0 };
     await serial(async () => { timers.list.push(t); await saveTimers(); });
     liveTimer(t, true);

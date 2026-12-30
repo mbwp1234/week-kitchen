@@ -1,3 +1,6 @@
+## 0.18.1
+- A timer's Live Activity is titled with the step alone, so the recipe name no longer pushes it off the edge. The "Timer done" alert still names both.
+
 ## 0.18.0
 - A running timer is a Live Activity on the phones in `timer_notify`: a countdown on the Lock Screen (and Dynamic Island) that follows added time, goes away when the timer is cancelled, and gives way to the "Timer done" alert. Needs Home Assistant 2026.7 and a current companion app.
 

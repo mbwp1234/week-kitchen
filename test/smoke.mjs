@@ -31,7 +31,7 @@ check("every inset past the skeleton reads HA's value first", page.split("\n").s
 check("no backtick in style blocks", [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].every(m => !m[1].includes("`")));
 check("week save sends the week's own base revision", page.includes('"x-base-week":WEEKREV'));
 check("shopping list no longer kept in localStorage", !page.includes("store.get(shopKey") && page.includes('fetch("api/shop"'));
-check("the page marks itself busy while a timer is up, and says when it is a tablet", /if\(TIMERS\.length\)document\.documentElement\.dataset\.busy="timer"/.test(page) && /key,tablet:TABLET/.test(page));
+check("the page marks itself busy while a timer is up, and says when it is a tablet", /if\(TIMERS\.length\)document\.documentElement\.dataset\.busy="timer"/.test(page) && /key,step,tablet:TABLET/.test(page));
 check("timers are server-held", page.includes('timerCall("POST","api/timers"') && !/let timers=\[\]/.test(page));
 check("wake lock is not behind a toggle", !page.includes("wantWake") && page.includes("releaseWake()"));
 check("a pull applies the week before the recipes (else a refused plan rebuilds from itself)", page.indexOf("subs.week.forEach(s=>s[0](snapW(st)))") >= 0 && page.indexOf("subs.week.forEach(s=>s[0](snapW(st)))") < page.indexOf("subs.recipes.forEach(s=>s[0](snapR(st)))"));
@@ -241,7 +241,7 @@ try {
     return new Promise(ok => p.stdout.once("data", () => ok(p))); };
   let srv4 = await boot4();
   const T = async (method, p, data, hdr) => { const r = await fetch(u4(p), { method, headers: { "content-type": "application/json", ...(hdr || {}) }, body: data ? JSON.stringify(data) : undefined }); return { status: r.status, body: await r.json() }; };
-  r = await T("POST", "/api/timers", { label: "Soup: Simmer", sec: 1, key: "soup:3" }, { "x-remote-user-name": "Alice" });
+  r = await T("POST", "/api/timers", { label: "Soup: Simmer", step: "Simmer", sec: 1, key: "soup:3" }, { "x-remote-user-name": "Alice" });
   check("timer created with an end on the server clock", r.status === 200 && r.body.timer.end > Date.now() && r.body.timer.key === "soup:3");
   const tid = r.body.timer.id, tEnd = r.body.timer.end;
   check("bad timer refused", (await T("POST", "/api/timers", { label: "x", sec: -5 })).status === 400);
@@ -251,7 +251,7 @@ try {
   const pushes = calls.filter(c => c.path.startsWith("/services/notify/") && c.body.message !== "clear_notification" && !isLive(c));
   const lives = calls.filter(isLive), started = lives.filter(c => c.body.data.live_update === true);
   check("a running timer is a live activity on the same phones", started.map(c => c.path.split("/").pop()).sort().join() === "mobile_app_a,mobile_app_all"
-    && started.every(c => c.body.title === "Soup: Simmer" && c.body.data.chronometer === true && c.body.data.when === Math.round(tEnd / 1000)
+    && started.every(c => c.body.title === "Simmer" && c.body.data.chronometer === true && c.body.data.when === Math.round(tEnd / 1000)
       && c.body.data.url === "/abc123_week_kitchen" && c.body.data.tag === "wk-live-" + tid));
   check("the live activity ends when the timer rings, once per phone", lives.length === 4 && lives.slice(2).every(c => c.body.message === "clear_notification"));
   const to = pushes.map(c => c.path.split("/").pop()).sort().join();
@@ -284,9 +284,12 @@ try {
   const re = calls.filter(isLive).slice(4);
   check("+1 min on a rung timer starts the live activity again, and dismissing ends it", re.length === 4
     && re.slice(0, 2).every(c => c.body.data.live_update && c.body.data.when > tEnd / 1000 + 50) && re.slice(2).every(c => c.body.message === "clear_notification"));
+  check("the finish alert still names the recipe", pushes.every(c => c.body.message === "Soup: Simmer"));
+  check("the page sends the step on its own", /addTimer\(r\.short\+": "\+s\.h,s\.t,b\.dataset\.tkey,s\.h\)/.test(fs.readFileSync(path.join(APP, "www/index.html"), "utf8")));
   calls.length = 0;
   await T("POST", "/api/timers", { label: "Shared", sec: 1, tablet: true }, { "x-remote-user-name": "Alice" });
   await new Promise(ok => setTimeout(ok, 3600));
+  check("a timer without a step shows its label", calls.filter(isLive).some(c => c.body.title === "Shared"));
   check("a timer started on a tablet also reaches the tablet target", calls.filter(c => c.path.startsWith("/services/notify/") && !isLive(c)).map(c => c.path.split("/").pop()).sort().join() === "mobile_app_a,mobile_app_all,mobile_app_t");
   for (const x of (await T("GET", "/api/state")).body.timers) await T("DELETE", "/api/timers/" + x.id);
   // ---- the plan is a rolling seven days: past nights leave, unmade ones wait in notmade ----
