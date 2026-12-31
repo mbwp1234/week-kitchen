@@ -1,3 +1,6 @@
+## 0.18.2
+- The dinner sensors come back within about a minute of a Home Assistant restart, instead of up to ten.
+
 ## 0.18.1
 - A timer's Live Activity is titled with the step alone, so the recipe name no longer pushes it off the edge. The "Timer done" alert still names both.
 

@@ -531,6 +531,7 @@ async function syncGrocery() {
    16 KB attribute limit. Tonight also says whether it was made today and how many nights of
    the plan fall in the next seven days (0 = nothing planned, a real answer). */
 const TOMORROW_SENSOR = TONIGHT_SENSOR ? "sensor.week_kitchen_tomorrow" : null;
+const SENSOR_MS = +process.env.SENSOR_MS || 60e3;
 const lastPush = {};
 async function dishFor(night, uid) {
   const r = night && ID.test(night.recipe) ? await readJSON(path.join(RECIPES, night.recipe + ".json")).catch(() => null) : null;
@@ -539,10 +540,17 @@ async function dishFor(night, uid) {
   return { r, info: { recipe: night.recipe, name: String(r.name || night.recipe).slice(0, 120), short: r.short || null,
                       time: r.time || null, svg: dishSvg(r, uid) } };
 }
+// Only a 404 means forgotten: no answer, or an error while HA starts, says nothing about the sensor.
+async function forgotten(entity) {
+  const r = await fetch(HA_API + "/states/" + entity, { headers: { authorization: "Bearer " + HA_TOKEN }, signal: AbortSignal.timeout(8000) }).catch(() => null);
+  if (r && r.body) await r.body.cancel().catch(() => {});
+  return !!r && r.status === 404;
+}
 async function post(entity, body) {
   const sig = JSON.stringify(body), last = lastPush[entity];
-  // Re-post every 10 minutes even if unchanged: HA forgets an API-set state on restart.
-  if (last && last.sig === sig && Date.now() - last.at < 600e3) return;
+  // HA forgets an API-set state on restart, so an unchanged one is looked for on every round and
+  // sent again once it is gone. The 10-minute re-post stays for when the look itself fails.
+  if (last && last.sig === sig && Date.now() - last.at < 600e3 && !(await forgotten(entity))) return;
   await ha("POST", "/states/" + entity, body);
   lastPush[entity] = { sig, at: Date.now() };
 }
@@ -679,7 +687,7 @@ async function handle(req, res) {
 await loadTimers().catch(() => {});
 setInterval(() => tick().catch(() => {}), 1000);
 if (LIST_ENTITY) { setInterval(syncGrocery, GROCERY_MS); setTimeout(syncGrocery, Math.min(4000, GROCERY_MS)); }
-setInterval(pushTonight, 60e3); setTimeout(pushTonight, 3000);
+setInterval(pushTonight, SENSOR_MS); setTimeout(pushTonight, 3000);
 
 http.createServer((req, res) => {
   handle(req, res).catch(e => {
