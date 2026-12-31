@@ -105,7 +105,7 @@ fs.writeFileSync(path.join(dir, "recipes/soup.json"), JSON.stringify(recipe));
 fs.writeFileSync(path.join(dir, "recipes/broken.json"), "{ not json");
 fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ title: "Test", kid: "Kiddo" }));
 
-const PORT = 18000 + Math.floor(Math.random() * 1000);
+const PORT = +process.env.SMOKE_PORT || 18000 + Math.floor(Math.random() * 1000);   // SMOKE_PORT: runs side by side need 10 ports each
 const srv = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT), INGRESS_ONLY: "0" }, stdio: ["ignore", "pipe", "inherit"] });
 await new Promise(ok => srv.stdout.once("data", ok));
 const u = p => `http://127.0.0.1:${PORT}${p}`;
@@ -365,6 +365,7 @@ try {
     check("grocery: unticking puts it back", await until(() => has(/carrot/i)));
     await K("/api/grocery", { name: "  Dish   soap " });
     check("grocery: an item typed here goes there", await until(() => has(/^Dish soap$/)));
+    await new Promise(ok => setTimeout(ok, 500));   // a sync has to see it on the list before dropping it means anything
     todo = todo.filter(t => t.summary !== "Dish soap");
     check("grocery: an item dropped there counts as bought", await until(async () => (await checks()).includes("dish soap")));
     await K("/api/grocery", { name: "Dish soap" });
@@ -380,6 +381,30 @@ try {
     check("grocery: taking the meal off takes its items back, not yours", await until(() => !has(/carrot/i)) && has(/Paper towels/) && has(/Dish soap/));
     check("grocery: never deletes what a person added", !sent.some(x => x === "remove_item:u1"));
     srv5.kill(); hass.close(); fs.rmSync(gdir, { recursive: true, force: true }); }
+
+  // ---- HA forgets an API-set state on restart: a lost sensor is sent again, a kept one is not ----
+  {
+    const NAMES = ["sensor.week_kitchen_tonight", "sensor.week_kitchen_tomorrow"];
+    let mode = "up"; const held = new Set(), posts = [], looks = [];
+    const hass = http.createServer((q, res) => { q.resume(); q.on("end", () => {
+      const e = q.url.startsWith("/states/") ? q.url.slice(8) : null;
+      if (e && q.method === "POST") { posts.push(e); held.add(e); return res.end("{}"); }
+      if (e) { looks.push(e); res.statusCode = mode === "starting" ? 503 : held.has(e) ? 200 : 404; return res.end("{}"); }
+      res.end(q.url === "/config" ? JSON.stringify({ time_zone: "UTC" }) : "[]"); }); });
+    await new Promise(ok => hass.listen(0, ok));
+    const until = async f => { for (let i = 0; i < 80 && !f(); i++) await new Promise(ok => setTimeout(ok, 100)); return f(); };
+    const count = (a, e) => a.filter(x => x === e).length;
+    const rounds = n => { const from = NAMES.map(e => count(looks, e)); return until(() => NAMES.every((e, i) => count(looks, e) >= from[i] + n)); };
+    const srv6 = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT + 5), INGRESS_ONLY: "0",
+      HA_API: `http://127.0.0.1:${hass.address().port}`, HA_TOKEN: "tok", SENSOR_MS: "150" }, stdio: ["ignore", "pipe", "inherit"] });
+    check("both dinner sensors are looked for between posts", await until(() => posts.length >= 2) && await rounds(3));
+    check("a sensor HA still has is not sent again", posts.length === 2);
+    mode = "starting"; held.clear();
+    check("an error while HA starts is not taken for a lost sensor", await rounds(3) && posts.length === 2);
+    mode = "up";
+    check("a lost sensor is sent again, once each", await until(() => posts.length >= 4) && await rounds(3) && NAMES.every(e => count(posts, e) === 2));
+    srv6.kill(); hass.close();
+  }
 
   const srv3 = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT + 2) }, stdio: ["ignore", "pipe", "inherit"] });
   await new Promise(ok => srv3.stdout.once("data", ok));
