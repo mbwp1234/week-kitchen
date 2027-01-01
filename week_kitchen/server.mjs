@@ -78,15 +78,65 @@ async function readJSON(file) {
   catch (e) { if (e.code === "ENOENT") return null; throw e; }
 }
 // Write to a temp file beside the target, then rename: a reader never sees half a file.
-async function writeJSON(file, obj) {
+async function writeText(file, text) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const tmp = file + ".tmp-" + process.pid + "-" + crypto.randomBytes(3).toString("hex");
-  await fs.writeFile(tmp, JSON.stringify(obj, null, 2) + "\n");
+  await fs.writeFile(tmp, text);
   await fs.rename(tmp, file);
+}
+async function writeJSON(file, obj) {
+  const text = JSON.stringify(obj, null, 2) + "\n";
+  await writeText(file, text);
+  if (DOCS.includes(file)) keepCopy(file, text);
 }
 // One writer at a time. Two phones ticking the list in the same second must both land.
 let chain = Promise.resolve();
 const serial = fn => { const p = chain.then(fn, fn); chain = p.catch(() => {}); return p; };
+
+/* ---------- the files the app writes are never written over blind ----------
+   The plan, the list, the products, the grocery memory and the timers each keep a copy of
+   their last good contents in backup/. One that no longer parses (a slip in a hand edit, a
+   file the share cut short) is shown from that copy and refuses every save; once it has sat
+   still for HEAL_MS it is moved aside as backup/<name>.damaged-<time>.json and the copy goes
+   back in its place. With no copy it is still only moved aside, never overwritten. */
+const DOCS = [WEEK, SHOP, WALMART, GROCERY, TIMERS];
+const BACKUP = path.join(DATA_DIR, "backup"), HEAL_MS = +process.env.HEAL_MS || 10e3;
+const copyOf = file => path.join(BACKUP, path.basename(file));
+const kept = {}, copying = {}, restored = {};
+function keepCopy(file, text) {
+  if (kept[file] === text) return;
+  kept[file] = text;
+  copying[file] = (copying[file] || Promise.resolve()).then(() => writeText(copyOf(file), text))
+    .catch(e => { if (kept[file] === text) delete kept[file]; console.error(new Date().toISOString(), "backup", path.basename(file), e.message); });
+}
+// null = no such file. A damaged one throws, so a save built on it is refused, not written.
+async function readDoc(file) {
+  let text;
+  try { text = await fs.readFile(file, "utf8"); } catch (e) { if (e.code === "ENOENT") return null; throw e; }
+  let doc = null; try { doc = JSON.parse(text); } catch {}
+  if (isObj(doc)) { keepCopy(file, text); return doc; }
+  setTimeout(() => heal(file).catch(e => console.error("heal", e.message)), 0);
+  throw Object.assign(new Error("damaged_" + path.basename(file, ".json")), { code: 503 });
+}
+// For looking only: what the file says, else the last good copy of it.
+async function seeDoc(file) {
+  try { return await readDoc(file); }
+  catch (e) { const c = await readJSON(copyOf(file)).catch(() => null); return isObj(c) ? c : null; }
+}
+const heal = file => serial(async () => {
+  const st = await fs.stat(file).catch(() => null);
+  if (!st || Date.now() - st.mtimeMs < HEAL_MS) return;      // someone may still be writing it
+  const text = await fs.readFile(file, "utf8");
+  try { if (isObj(JSON.parse(text))) return; } catch {}
+  await copying[file];
+  const copy = await fs.readFile(copyOf(file), "utf8").catch(() => null), name = path.basename(file, ".json");
+  let good = false; try { good = isObj(JSON.parse(copy)); } catch {}
+  await fs.mkdir(BACKUP, { recursive: true });
+  await fs.rename(file, path.join(BACKUP, name + ".damaged-" + new Date().toISOString().replace(/[:.]/g, "-") + ".json"));
+  if (good) await writeText(file, copy);
+  restored[name] = { at: Date.now(), copy: good };
+  console.error(new Date().toISOString(), name + ".json was damaged:", good ? "last good copy put back" : "set aside, no copy to put back");
+});
 
 async function tag(f) { try { const s = await fs.stat(f); return s.mtimeMs + ":" + s.size; } catch { return "-"; } }
 
@@ -126,9 +176,9 @@ async function state() {
   await sweepWeek().catch(e => console.error("sweep", e.message));
   const { recipes, bad } = await loadRecipes();
   return { ok: true, rev: await revision(), weekRev: await tag(WEEK), now: Date.now(), recipes,
-           week: await readJSON(WEEK), shop: await readJSON(SHOP).catch(() => null),
+           week: await seeDoc(WEEK), shop: await seeDoc(SHOP),
            grocery: await groceryState(),
-           walmart: await readJSON(WALMART).catch(() => null),
+           walmart: await seeDoc(WALMART), restored: Object.entries(restored).filter(([, r]) => Date.now() - r.at < 864e5).map(([name, r]) => ({ name, ...r })),
            timers: timers.list, push: TIMER_NOTIFY.length > 0 && !!HA_API,
            settings: (await readJSON(SETTINGS).catch(() => null)) || {}, bad };
 }
@@ -161,17 +211,18 @@ const PAGE_FIELDS = new Set(["loved", "lastCooked"]);
 async function shopOp(op) {
   if (!isObj(op) || typeof op.week !== "string" || op.week.length > 20) throw Object.assign(new Error("bad_shop"), { code: 400 });
   return serial(async () => {
-    let s = await readJSON(SHOP).catch(() => null);
+    let s = await readDoc(SHOP);
     if (!isObj(s) || s.week !== op.week) s = { week: op.week, pick: {}, checks: [] };
     if (!isObj(s.pick)) s.pick = {};
     const checks = new Set(Array.isArray(s.checks) ? s.checks : []);
     const key = typeof op.key === "string" ? op.key.slice(0, 120) : null;
-    if (op.op === "check" && key) op.on ? checks.add(key) : checks.delete(key);
+    if (!isObj(s.bought)) s.bought = {};
+    if (op.op === "check" && key) { delete s.bought[key]; op.on ? checks.add(key) : checks.delete(key); }
     else if (op.op === "pick" && Array.isArray(op.keys) && op.keys.length && op.keys.length <= 20 && op.keys.every(k => typeof k === "string" && k.length <= 120))
       op.keys.forEach(k => { s.pick[k] = !!op.on; });
     else if (op.op === "pick" && key) s.pick[key] = !!op.on;
     else if (op.op === "clear") {
-      checks.clear();
+      checks.clear(); s.bought = {};
       // A hand-added thing that was bought is finished with; "uncheck all" must not ask for it again.
       if (LIST_ENTITY) { const g = await groceryDoc(); for (const [k, b] of Object.entries(g.items)) if (b.hand && b.done) delete g.items[k]; await writeJSON(GROCERY, g); }
     }
@@ -181,10 +232,47 @@ async function shopOp(op) {
     }
     else throw Object.assign(new Error("bad_shop"), { code: 400 });
     s.checks = [...checks];
+    await settleShop(s).catch(e => console.error(new Date().toISOString(), "shop", e.message));
     s.updated = new Date().toISOString();
     await writeJSON(SHOP, s);
     return s;
   });
+}
+/* A tick is for the meals it was bought for: `bought` holds, per item, how many of each recipe's
+   planned nights it covers. A meal planned later that needs the item again is not covered, so the
+   item comes back unticked (list.js then asks for the new meal's amount only). A night that has
+   passed gives its cover up; one still waiting under "Not made" keeps it, its food is in the house.
+   Pantry basics are only "have it", so a tick there stays while anything needs them. */
+function settle(s, lines, counts, hand) {
+  const checks = new Set(Array.isArray(s.checks) ? s.checks : []), bought = isObj(s.bought) ? s.bought : {}, by = {};
+  for (const l of lines) by[l.key] = l;
+  for (const k of Object.keys(bought)) {
+    if (!isObj(bought[k])) { delete bought[k]; continue; }
+    for (const id of Object.keys(bought[k])) { const n = Math.min(bought[k][id], counts[id] || 0); if (n > 0) bought[k][id] = n; else delete bought[k][id]; }
+  }
+  for (const k of [...checks]) if (!by[k]) { if (hand.has(k)) bought[k] ||= {}; else checks.delete(k); }
+  for (const l of lines) {
+    if (l.sec === "Check the pantry") continue;
+    if (checks.has(l.key) && !bought[l.key]) bought[l.key] = { ...l.need };
+    const b = bought[l.key];
+    if (b) Object.entries(l.need).every(([id, n]) => (b[id] || 0) >= n) ? checks.add(l.key) : checks.delete(l.key);
+  }
+  for (const k of Object.keys(bought)) if (!checks.has(k) && !Object.keys(bought[k]).length) delete bought[k];
+  s.checks = [...checks]; s.bought = bought;
+}
+async function settleShop(s) {
+  if (!LISTER) return;
+  const lines = await planLines(s), g = LIST_ENTITY ? await groceryDoc() : { items: {} };
+  settle(s, lines, await planCounts(), new Set(Object.keys(g.items).filter(k => g.items[k].hand)));
+}
+// After the plan changed. Call it inside the writer.
+async function resettle() {
+  const s = await readDoc(SHOP);
+  if (!isObj(s)) return null;
+  const was = JSON.stringify([s.checks, s.bought]);
+  await settleShop(s);
+  if (JSON.stringify([s.checks, s.bought]) !== was) await writeJSON(SHOP, s);
+  return s;
 }
 
 /* ---------- Walmart item map: one shopping-list key -> the product actually bought ----------
@@ -206,7 +294,7 @@ async function walmartOp(op) {
   const key = isObj(op) && typeof op.key === "string" ? op.key.trim().slice(0, 120) : "";
   if (!key) throw Object.assign(new Error("bad_walmart"), { code: 400 });
   return serial(async () => {
-    let w = await readJSON(WALMART).catch(() => null);
+    let w = await readDoc(WALMART);
     if (!isObj(w)) w = {};
     if (!isObj(w.items)) w.items = {};
     const old = isObj(w.items[key]) ? w.items[key] : {};
@@ -235,12 +323,19 @@ async function walmartOp(op) {
 }
 
 /* ---------- timers: held by the server so they outlive a reload or a locked phone ---------- */
-const timers = { list: [] };
+const timers = { list: [], read: false };
+// The share may not be up when the app starts, so this is tried again on every tick until it has
+// been read once; timers started meanwhile are kept beside the ones in the file.
 async function loadTimers() {
-  const t = await readJSON(TIMERS).catch(() => null);
-  timers.list = isObj(t) && Array.isArray(t.list) ? t.list.filter(x => isObj(x) && x.id && Number.isFinite(x.end)) : [];
+  if (timers.read || !existsSync(DATA_DIR)) return;
+  const t = await readDoc(TIMERS);
+  if (timers.read) return;
+  const old = isObj(t) && Array.isArray(t.list) ? t.list.filter(x => isObj(x) && x.id && Number.isFinite(x.end)) : [];
+  timers.list = [...old.filter(x => !timers.list.some(y => y.id === x.id)), ...timers.list];
+  timers.read = true;
 }
-const saveTimers = () => writeJSON(TIMERS, { list: timers.list });
+// Not written until the file has been read: that would forget what is still running in it.
+const saveTimers = async () => { await loadTimers().catch(() => {}); if (timers.read) await writeJSON(TIMERS, { list: timers.list }); };
 function who(req) {
   const h = k => { const v = req.headers[k]; return v ? String(v) : ""; };
   return { id: h("x-remote-user-id"), name: h("x-remote-user-name"), display: h("x-remote-user-display-name") };
@@ -256,7 +351,15 @@ function targetsFor(t) {
   const names = [t.by && t.by.id, t.by && t.by.name, t.by && t.by.display, t.tablet && "tablet"].filter(Boolean).map(s => s.toLowerCase());
   return [...new Set(TIMER_NOTIFY.filter(e => !e.who || names.includes(e.who)).map(e => e.svc))];
 }
-async function notifyTimer(t, clear) {
+// Sends for one timer are queued, each kind in its own line: a clear must not overtake its alert.
+const sendQ = new Map();
+function queued(key, fn) {
+  const job = (sendQ.get(key) || Promise.resolve()).then(fn);
+  sendQ.set(key, job);
+  job.then(() => { if (sendQ.get(key) === job) sendQ.delete(key); });
+}
+const notifyTimer = (t, clear) => queued("alert-" + t.id, () => sendAlert(t, clear));
+async function sendAlert(t, clear) {
   for (const svc of targetsFor(t)) {
     const data = clear ? { message: "clear_notification", data: { tag: "wk-" + t.id } }
       : { title: "⏰ Timer done", message: t.label,
@@ -267,20 +370,18 @@ async function notifyTimer(t, clear) {
 }
 // While a timer runs it is a Live Activity on the same phones: one push at the start and one per
 // change, and the phone counts down by itself. It has its own tag, so ending it never takes the
-// "Timer done" alert with it. Sends for one timer are queued: a cancel must not overtake its start.
+// "Timer done" alert with it.
 const PANEL = (h => /^[a-z0-9]+(-[a-z0-9]+)+$/.test(h) ? "/" + h.replace(/-/g, "_") : null)(process.env.PANEL_HOST || os.hostname());
-const liveQ = new Map();
 function liveTimer(t, on) {
   const data = on ? { title: t.step || t.label || "Timer", message: "Kitchen timer",
       data: { tag: "wk-live-" + t.id, live_update: true, chronometer: true, when: Math.round(t.end / 1000),
               notification_icon: "mdi:chef-hat", notification_icon_color: "#F2A65A", ...(PANEL ? { url: PANEL } : {}) } }
     : { message: "clear_notification", data: { tag: "wk-live-" + t.id } };
-  const job = (liveQ.get(t.id) || Promise.resolve()).then(() => Promise.all(targetsFor(t).map(svc =>
+  queued("live-" + t.id, () => Promise.all(targetsFor(t).map(svc =>
     ha("POST", "/services/notify/" + svc, data).catch(e => console.error(new Date().toISOString(), "live", svc, e.message)))));
-  liveQ.set(t.id, job);
-  job.then(() => { if (liveQ.get(t.id) === job) liveQ.delete(t.id); });
 }
 async function tick() {
+  if (!timers.read) await loadTimers();
   const now = Date.now(); let dirty = false;
   for (const t of timers.list) if (!t.rung && now >= t.end) { t.rung = now; dirty = true; notifyTimer(t, false); liveTimer(t, false); }
   const keep = timers.list.filter(t => !t.rung || now - t.rung < 3600e3);   // a forgotten ringing timer clears itself after an hour
@@ -338,7 +439,7 @@ function swept(week, today, cookedOn) {
   for (const n of week.nights) {
     if (!dated(n) || n.iso >= today) { nights.push(n); continue; }
     changed = true;
-    const made = !!n.opened || (cookedOn(n.recipe) || "") >= n.iso;
+    const made = (n.opened || "") >= n.iso || (cookedOn(n.recipe) || "") >= n.iso;
     if (n.iso < cutoff) continue;
     if (!past.some(x => x.iso === n.iso)) past.push({ recipe: n.recipe, iso: n.iso, made });
     if (!made && !notmade.some(x => x.recipe === n.recipe)) notmade.push({ recipe: n.recipe, iso: n.iso });
@@ -355,29 +456,30 @@ async function sweepWeek() {
   if (!existsSync(DATA_DIR)) return false;
   const today = isoIn(await houseZone());
   return serial(async () => {
-    const week = await readJSON(WEEK).catch(() => null);
+    const week = await readDoc(WEEK).catch(() => null);
     if (!isObj(week) || !Array.isArray(week.nights)) return false;
     const look = await lastCookedMap(), cooked = {};
     for (const n of week.nights) if (isObj(n) && ID.test(n.recipe || "") && ISO_DAY.test(n.iso || "") && n.iso < today) cooked[n.recipe] = await look(n.recipe);
     const next = swept(week, today, id => cooked[id]);
     if (!next) return false;
     await writeJSON(WEEK, next);
+    await resettle().catch(e => console.error(new Date().toISOString(), "shop", e.message));
     console.log(new Date().toISOString(), "swept to", today, "-", next.notmade.length, "not made");
     return true;
   });
 }
 
 /* Opening a meal in cook mode is what "made" means. The page names the recipe and the date
-   it was opened for (the tab it came from); with no date, tonight's, else the soonest night
-   holding that recipe. A recipe not on the plan is a no-op. */
+   it was opened for (the tab it came from); with no date, tonight's. Looking at a recipe before
+   its day is reading it, not making it, so only tonight's meal can be marked. */
 async function markOpened(recipe, iso) {
   const today = isoIn(await houseZone());
   return serial(async () => {
-    const week = await readJSON(WEEK).catch(() => null);
+    if (iso && iso !== today) return false;
+    const week = await readDoc(WEEK);
     if (!isObj(week) || !Array.isArray(week.nights)) return false;
-    const mine = week.nights.filter(n => isObj(n) && n.recipe === recipe && ISO_DAY.test(n.iso || "") && n.iso >= today).sort((a, b) => a.iso.localeCompare(b.iso));
-    const n = (iso && mine.find(x => x.iso === iso)) || mine.find(x => x.iso === today) || mine[0];
-    if (!n || n.opened) return false;
+    const n = week.nights.find(x => isObj(x) && x.recipe === recipe && x.iso === today);
+    if (!n || n.opened === today) return false;
     n.opened = today;
     await writeJSON(WEEK, week);
     return true;
@@ -411,7 +513,7 @@ const LISTER = (() => {
 })();
 const listKey = name => LISTER ? LISTER.parseIng(String(name)).key : "";
 async function groceryDoc() {
-  const g = await readJSON(GROCERY);   // a failed read throws: an empty memory would undo everyone's ticks
+  const g = await readDoc(GROCERY);   // a failed read throws: an empty memory would undo everyone's ticks
   return isObj(g) && isObj(g.items) ? g : { items: {} };
 }
 async function groceryState() {
@@ -425,28 +527,37 @@ async function groceryAdd(o) {
     const g = await groceryDoc(), b = g.items[key];
     if (b && !b.done) b.hand = true;                       // already on it
     else g.items[key] = { name, done: false, hand: true, seen: false, at: Date.now() };
-    const s = await readJSON(SHOP).catch(() => null);      // asked for again: it is not in the cart
-    if (isObj(s) && Array.isArray(s.checks) && s.checks.includes(key)) { s.checks = s.checks.filter(k => k !== key); await writeJSON(SHOP, s); }
+    const s = await readDoc(SHOP);                         // asked for again: it is not in the cart
+    if (isObj(s) && Array.isArray(s.checks) && s.checks.includes(key)) { s.checks = s.checks.filter(k => k !== key); if (isObj(s.bought)) delete s.bought[key]; await writeJSON(SHOP, s); }
     await writeJSON(GROCERY, g);
   });
 }
 // What the plan needs right now, by the page's own rules (picked meals, next seven days).
 async function planLines(shop) {
-  const week = await readJSON(WEEK), today = isoIn(await houseZone()), end = addDays(today, 6);
-  const pick = isObj(shop) && isObj(shop.pick) ? shop.pick : {}, lib = {};
+  const week = await readDoc(WEEK), today = isoIn(await houseZone()), end = addDays(today, 6);
+  const pick = isObj(shop) && isObj(shop.pick) ? shop.pick : {}, lib = {}, ids = [];
   for (const n of (week && Array.isArray(week.nights) ? week.nights : [])) {
     if (!isObj(n) || !ID.test(n.recipe || "")) continue;
     if (n.iso && (n.iso < today || n.iso > end)) continue;
     const k = (n.iso || "any") + ":" + n.recipe;
     if (k in pick && !pick[k]) continue;
     const r = await readJSON(path.join(RECIPES, n.recipe + ".json"));
-    if (r) lib[n.recipe] = { ...r, ing: Array.isArray(r.ing) ? r.ing : [] };
+    if (r) { lib[n.recipe] = { ...r, ing: Array.isArray(r.ing) ? r.ing : [] }; ids.push(n.recipe); }   // a meal planned twice is bought twice
   }
   LISTER.LIB = lib;
-  return LISTER.buildList(Object.keys(lib));
+  return LISTER.buildList(ids);
+}
+// How many of each recipe the house still has ahead of it, "Not made" ones included.
+async function planCounts() {
+  const week = await readDoc(WEEK), today = isoIn(await houseZone()), out = {};
+  if (!isObj(week)) return out;
+  for (const n of Array.isArray(week.nights) ? week.nights : []) if (isObj(n) && (!n.iso || n.iso >= today)) out[n.recipe] = (out[n.recipe] || 0) + 1;
+  for (const n of Array.isArray(week.notmade) ? week.notmade : []) if (isObj(n)) out[n.recipe] = (out[n.recipe] || 0) + 1;
+  return out;
 }
 function reconcile(g, shop, lines, remote, now) {
   const checks = new Set(Array.isArray(shop.checks) ? shop.checks : []), acts = [], open = {}, closed = {};
+  const untick = k => { checks.delete(k); if (isObj(shop.bought)) delete shop.bought[k]; };   // wanted again in full
   for (const it of remote) { const k = listKey(it.summary); if (k) ((it.status === "completed" ? closed : open)[k] ||= []).push(it); }
   const want = {}, onList = new Set();
   for (const l of lines) { onList.add(l.key); if (l.sec !== "Check the pantry") want[l.key] = l; }
@@ -458,7 +569,7 @@ function reconcile(g, shop, lines, remote, now) {
   for (const k of Object.keys(open)) {
     const b = g.items[k];
     if (!b) g.items[k] = { name: open[k][0].summary, done: false, hand: true, seen: true, at: now };
-    if (!b) checks.delete(k);                              // newly asked for by a person: not in the cart yet
+    if (!b) untick(k);                                     // newly asked for by a person: not in the cart yet
   }
   for (const k of Object.keys(want)) if (!g.items[k]) {
     const b = g.items[k] = { name: want[k].name, done: checks.has(k), hand: false, seen: false, at: now };
@@ -484,7 +595,7 @@ function reconcile(g, shop, lines, remote, now) {
       else if ((grocMiss[k] = (grocMiss[k] || 0) + 1) >= (allGone ? 10 : 2)) { b.done = true; b.at = now; checks.add(k); delete grocMiss[k]; }
     } else {
       delete grocMiss[k];
-      if (b.done && here && !quiet) { b.done = false; b.seen = true; b.at = now; checks.delete(k); }   // put back on the list there
+      if (b.done && here && !quiet) { b.done = false; b.seen = true; b.at = now; untick(k); }   // put back on the list there
     }
     if (b.done && b.hand && now - b.at > HAND_KEEP) {
       if (want[k]) b.hand = false; else { delete g.items[k]; checks.delete(k); }
@@ -505,12 +616,15 @@ async function syncGrocery() {
     const box = got && got.service_response && got.service_response[LIST_ENTITY];
     if (!box || !Array.isArray(box.items)) throw new Error("no items in the answer");
     const acts = await serial(async () => {
-      const shop0 = await readJSON(SHOP), g = await groceryDoc();
+      const shop0 = await readDoc(SHOP), g = await groceryDoc();
       const shop = isObj(shop0) ? shop0 : { week: "rolling", pick: {}, checks: [] };
-      const was = JSON.stringify([g, shop.checks || []]);
-      const lines = await planLines(shop);
+      const was = JSON.stringify([g, shop.checks || [], shop.bought]);
+      const lines = await planLines(shop), counts = await planCounts();
+      const even = () => settle(shop, lines, counts, new Set(Object.keys(g.items).filter(k => g.items[k].hand)));
+      even();
       const a = reconcile(g, shop, lines, box.items.filter(i => i && typeof i.summary === "string"), Date.now());
-      if (JSON.stringify([g, shop.checks]) !== was) { await writeJSON(GROCERY, g); await writeJSON(SHOP, shop); }
+      even();                                              // a tick made over there covers what is planned now
+      if (JSON.stringify([g, shop.checks, shop.bought]) !== was) { await writeJSON(GROCERY, g); await writeJSON(SHOP, shop); }
       return a;
     });
     for (const a of acts) { grocPushed[a.k] = Date.now(); await ha("POST", "/services/todo/" + a.svc, { entity_id: LIST_ENTITY, ...a.data }); }
@@ -559,7 +673,7 @@ async function pushTonight() {
   try {
     await sweepWeek().catch(e => console.error("sweep", e.message));
     const tz = await houseZone(), today = isoIn(tz), tomorrow = addDays(today, 1), horizon = addDays(today, 7);
-    const week = await readJSON(WEEK).catch(() => null);
+    const week = await seeDoc(WEEK);
     const nights = week && Array.isArray(week.nights) ? week.nights : [];
     const tonight = await dishFor(nights.find(n => n && n.iso === today), "wkd-tonight");
     const next = await dishFor(nights.find(n => n && n.iso === tomorrow), "wkd-tomorrow");
@@ -596,13 +710,16 @@ async function handle(req, res) {
   // refused with 409 and the page reloads the plan instead of overwriting it.
   if (req.method === "PUT" && p === "/api/week") {
     const doc = await body(req);
-    if (!isObj(doc) || !Array.isArray(doc.nights)) return send(res, 400, { error: "bad_week" });
+    if (!isObj(doc) || !Array.isArray(doc.nights) || !doc.nights.every(n => isObj(n) && typeof n.recipe === "string" && (n.iso == null || ISO.test(n.iso))))
+      return send(res, 400, { error: "bad_week" });
     return serial(async () => {
+      await readDoc(WEEK);                                   // damaged: refuse until the good copy is back
       const cur = await tag(WEEK);
       if (req.headers["x-base-week"] !== cur) return send(res, 409, { error: "stale", weekRev: cur });
       await writeJSON(WEEK, doc);
+      const shop = await resettle().catch(e => { console.error(new Date().toISOString(), "shop", e.message); return null; });
       pushTonight();
-      return send(res, 200, { ok: true, weekRev: await tag(WEEK), rev: await revision() });
+      return send(res, 200, { ok: true, weekRev: await tag(WEEK), rev: await revision(), ...(shop ? { shop } : {}) });
     });
   }
 
@@ -624,7 +741,7 @@ async function handle(req, res) {
     if (!LIST_ENTITY) return send(res, 404, { error: "no_list" });
     await groceryAdd(await body(req));
     syncGrocery();
-    return send(res, 200, { ok: true, grocery: await groceryState(), shop: await readJSON(SHOP).catch(() => null), rev: await revision() });
+    return send(res, 200, { ok: true, grocery: await groceryState(), shop: await seeDoc(SHOP), rev: await revision() });
   }
 
   if (req.method === "POST" && p === "/api/walmart") {
@@ -661,12 +778,13 @@ async function handle(req, res) {
 
   const m = p.match(/^\/api\/recipes\/([^/]+)$/);
   if (m && req.method === "PATCH") {
-    const id = decodeURIComponent(m[1]);
+    let id = ""; try { id = decodeURIComponent(m[1]); } catch {}
     if (!ID.test(id)) return send(res, 400, { error: "bad_id" });
     const patch = await body(req);
     if (!isObj(patch) || !Object.keys(patch).length || Object.keys(patch).some(k => !PAGE_FIELDS.has(k)))
       return send(res, 400, { error: "fields_not_allowed", allowed: [...PAGE_FIELDS] });
     if ("lastCooked" in patch && patch.lastCooked !== null && !ISO.test(patch.lastCooked)) return send(res, 400, { error: "bad_date" });
+    if ("loved" in patch && typeof patch.loved !== "boolean") return send(res, 400, { error: "bad_loved" });
     const file = path.join(RECIPES, id + ".json");
     // A field merge, so it is safe against a stale view: it only ever touches its own fields.
     const out = await serial(async () => {
@@ -692,7 +810,7 @@ setInterval(pushTonight, SENSOR_MS); setTimeout(pushTonight, 3000);
 http.createServer((req, res) => {
   handle(req, res).catch(e => {
     console.error(new Date().toISOString(), req.method, req.url, e.message);
-    if (!res.headersSent) send(res, e.code === 400 ? 400 : e.message === "too_large" ? 413 : e.message === "bad_json" ? 400 : 500, { error: e.message });
+    if (!res.headersSent) send(res, e.code === 400 || e.code === 503 ? e.code : e.message === "too_large" ? 413 : e.message === "bad_json" ? 400 : 500, { error: e.message });
   });
 }).listen(PORT, () => console.log(`Week Kitchen on :${PORT}, data in ${DATA_DIR}${existsSync(DATA_DIR) ? "" : " (NOT FOUND - is the network share mounted?)"}`
   + `; push ${TIMER_NOTIFY.length && HA_API ? TIMER_NOTIFY.length + " target(s)" : "off"}; sensor ${HA_API && TONIGHT_SENSOR ? "on" : "off"}`));

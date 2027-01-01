@@ -26,7 +26,10 @@ check("0.17.0: the shared house bar is in, once, and the old bar, menu button an
 check("the bar carries the four pages, and the page pads by what it takes", page.includes('["cook","Tonight"],["library","Recipes"],["plan","Plan"],["shop","Shop"]') && page.includes("var(--house-b") && page.includes("var(--house-l"));
 check("always takes HA's own bar away: the house bar has the way home and the menu", page.includes("want(true)") && page.includes('{type:"home-assistant/toggle-menu"}'));
 check("every dish sits on its recipe's own colour, and the food keeps its own light", /const cloth=id=>/.test(page) && page.includes(".dish-svg{--panel:#fff"));
-check("the recipe box is measured so the plan clears it", page.includes("--ptray-h\",t.offsetHeight") && page.includes(".ptray{bottom:0;padding-bottom:calc(12px + var(--nav-h))}"));
+check("the plan is a week of rows and a chooser, and the old tray is gone", page.includes('data-pick="') && page.includes("function openPick(") && page.includes("function chooseMeal(") && !page.includes("ptray"));
+check("the list and the Walmart order count every planned night of a meal", page.split("buildList(ids,handItems(),SHOPDOC&&SHOPDOC.bought)").length === 3 && !/new Set\(R\.filter\(r=>picked/.test(page));
+check("a refresh waits for a held meal before it repaints", /for\(let n=0;drag&&n<200;n\+\+\)await/.test(page));
+check("a plan save that fails is kept and tried again", /function pushPlan\(/.test(page) && /addEventListener\("online",[^)]*pushPlan|addEventListener\("online"/.test(page));
 check("every inset past the skeleton reads HA's value first", page.split("\n").slice(1).join("\n").match(/(?<!,)env\(safe-area-inset-/g) === null);
 check("no backtick in style blocks", [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)].every(m => !m[1].includes("`")));
 check("week save sends the week's own base revision", page.includes('"x-base-week":WEEKREV'));
@@ -58,6 +61,10 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   check("a hand item a meal also needs is one line", L3.filter(i => /oat milk/i.test(i.name)).length === 1 && L3.some(i => /oat milk/i.test(i.name) && i.hand && i.meals.size === 1));
   check("a hand item no meal needs gets its own line", b3("paper towels") && b3("paper towels").hand && !b3("paper towels").meals.size);
   check("a pantry basic asked for by hand is something to buy", b3("black pepper").sec !== "Check the pantry");
+  const B = new Function("LIB", listJs + "\nreturn buildList;")(LIBT), two = B(["m", "m"], [], {}), one = B(["m"], [], {});
+  check("a meal planned twice is bought twice", one.some(i => Object.values(i.amt).some(q => q > 0)) && one.every(i => Object.entries(i.amt).every(([u, q]) => Math.abs(two.find(x => x.key === i.key).amt[u] - 2 * q) < 1e-9)));
+  check("asparagus and its neighbours are produce", ["1 bunch asparagus", "1 lb asparagus"].every(n => { const p = P.parseIng(n); return P.sectionOf(p.key, p.name) === "Produce"; }));
+  check("bone-in, skin-on thighs are meat, not a thing called bone-in", (p => p.name === "Bone-in skin-on chicken thighs" && P.sectionOf(p.key, p.name) === "Meat & seafood")(P.parseIng("4 bone-in, skin-on chicken thighs (about 2 lb)")));
   void P; }
 // The Walmart order pieces, run for real.
 { const a = page.indexOf("let WMDOC="), b = page.indexOf("async function wmOp");
@@ -67,6 +74,7 @@ check("recipe page can mark a recipe made", page.includes("madeBtn(r.id)") && pa
   check("24 eggs at 12 a carton is 2", W.wmQty({ amt: { "": 24 } }, { per: { each: 12 } }) === 2);
   check("5 eggs at 12 a carton is 1", W.wmQty({ amt: { "": 5 } }, { per: { each: 12 } }) === 1);
   check("no size reads as one", W.wmQty({ amt: { cup: 3 } }, {}) === 1 && W.wmQty({ amt: {} }, { per: { oz: 40 } }) === 1);
+  check("a thing sold each is counted", W.wmQty({ amt: { "": 4 } }, { name: "Russet Baking Potatoes Whole Fresh Each" }) === 4 && W.wmQty({ amt: { "": 4 } }, { name: "Potatoes, 5 lb bag" }) === 1);
   check("a fixed qty wins", W.wmQty({ amt: { "": 24 } }, { qty: 3, per: { each: 12 } }) === 3);
   W.set({ items: { "oat milk": { id: "111111" }, "egg": { id: "222222", per: { each: 12 } }, "salt": { id: "333333" }, "tortilla": { skip: true },
                    "apple": { id: "444444" } } });
@@ -175,11 +183,15 @@ try {
 
   // ---- shopping list: shared, applied as operations so concurrent taps both land ----
   const op = o => J("/api/shop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(o) });
-  await Promise.all(["a", "b", "c", "d", "e"].map(k => op({ week: "2026-01-04", op: "check", key: k, on: true })));
+  // A tick only stands for something on the list, so the plan asks for these five (and one more).
+  const keepWeek = fs.existsSync(path.join(dir, "week.json")) ? fs.readFileSync(path.join(dir, "week.json")) : null;
+  fs.writeFileSync(path.join(dir, "recipes", "five.json"), JSON.stringify({ name: "Five things", short: "Five", serves: 2, ing: ["alder", "birch", "cedar", "dill", "elm", "zest"], steps: [{ t: "Mix." }] }));
+  fs.writeFileSync(path.join(dir, "week.json"), JSON.stringify({ rolling: 1, label: "Next 7 days", nights: [{ recipe: "five", day: "Any", date: "Batch", iso: null }] }));
+  await Promise.all(["alder", "birch", "cedar", "dill", "elm"].map(k => op({ week: "2026-01-04", op: "check", key: k, on: true })));
   let sh = JSON.parse(fs.readFileSync(path.join(dir, "shop.json")));
   check("five simultaneous ticks all land", sh.checks.length === 5 && sh.week === "2026-01-04");
-  r = await op({ week: "2026-01-04", op: "check", key: "c", on: false });
-  check("untick removes only that item", r.body.shop.checks.length === 4 && !r.body.shop.checks.includes("c"));
+  r = await op({ week: "2026-01-04", op: "check", key: "cedar", on: false });
+  check("untick removes only that item", r.body.shop.checks.length === 4 && !r.body.shop.checks.includes("cedar"));
   // ---- Walmart item map ----
   const wmo = o => J("/api/walmart", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(o) });
   const wmRev0 = (await J("/api/rev")).body.rev;
@@ -209,9 +221,11 @@ try {
   check("and can be undone", !("salt" in r.body.walmart.items) && r.body.walmart.items.egg.id === "145051970");
   r = await op({ week: "2026-01-04", op: "pick", key: "any:soup", on: false });
   check("meal skip recorded", r.body.shop.pick["any:soup"] === false && r.body.shop.checks.length === 4);
-  r = await op({ week: "2026-01-11", op: "check", key: "z", on: true });
-  check("a new week starts a fresh list", r.body.shop.checks.join() === "z" && !("any:soup" in r.body.shop.pick));
+  r = await op({ week: "2026-01-11", op: "check", key: "zest", on: true });
+  check("a new week starts a fresh list", r.body.shop.checks.join() === "zest" && !("any:soup" in r.body.shop.pick));
   r = await op({ week: "2026-01-11", op: "clear" });
+  fs.unlinkSync(path.join(dir, "recipes", "five.json"));
+  keepWeek ? fs.writeFileSync(path.join(dir, "week.json"), keepWeek) : fs.unlinkSync(path.join(dir, "week.json"));
   check("uncheck all", r.body.shop.checks.length === 0);
   r = await op({ week: "2026-01-11", op: "explode" });
   check("unknown shop op refused", r.status === 400);
@@ -312,6 +326,11 @@ try {
   check("the swept file is a rolling plan, no week start", wk.rolling === 1 && !("start" in wk) && wk.label === "Next 7 days");
   check("a swept plan is left alone the second time", (await T("GET", "/api/state")).body.weekRev === (await T("GET", "/api/state")).body.weekRev);
   let opn = await T("POST", "/api/week/opened", { recipe: "soup" });
+  check("opening a meal planned for a later night does not mark it", opn.status === 200 && opn.body.marked === false
+    && !JSON.parse(fs.readFileSync(path.join(dir, "week.json"))).nights[0].opened);
+  { const f = path.join(dir, "week.json"), w = JSON.parse(fs.readFileSync(f)); w.nights[0].iso = today; fs.writeFileSync(f, JSON.stringify(w)); }
+  opn = await T("POST", "/api/week/opened", { recipe: "soup" });
+  { const f = path.join(dir, "week.json"), w = JSON.parse(fs.readFileSync(f)); w.nights[0].iso = plus(2); fs.writeFileSync(f, JSON.stringify(w)); }
   check("opening a planned meal in cook mode marks its night", opn.status === 200 && opn.body.marked === true
     && JSON.parse(fs.readFileSync(path.join(dir, "week.json"))).nights[0].opened === today);
   opn = await T("POST", "/api/week/opened", { recipe: "stew" });
@@ -404,6 +423,84 @@ try {
     mode = "up";
     check("a lost sensor is sent again, once each", await until(() => posts.length >= 4) && await rounds(3) && NAMES.every(e => count(posts, e) === 2));
     srv6.kill(); hass.close();
+  }
+
+
+  // ---- what the app writes survives damage, repeats and restarts ----
+  {
+    const ddir = fs.mkdtempSync(path.join(os.tmpdir(), "wk-safe-")), at = (...p) => path.join(ddir, ...p);
+    fs.mkdirSync(at("recipes"));
+    const put = (f, v) => fs.writeFileSync(at(f), typeof v === "string" ? v : JSON.stringify(v));
+    const get = f => JSON.parse(fs.readFileSync(at(f), "utf8"));
+    put("recipes/stew.json", { name: "Test Stew", short: "Stew", time: "45 min", ing: ["2 carrots", "1 cup oat milk"] });
+    put("recipes/hash.json", { name: "Test Hash", short: "Hash", time: "20 min", ing: ["3 carrots"] });
+    const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const night = (id, n) => ({ recipe: id, day: "D", date: "D", iso: day(n) });
+    put("week.json", { label: "T", start: day(0), nights: [night("stew", 0), night("hash", 2)] });
+    const sent = [];
+    let slowAlert = 0, ringing = false;
+    const hass = http.createServer((q, res) => { let b = ""; q.on("data", c => b += c); q.on("end", async () => {
+      const d = JSON.parse(b || "{}"), tag = String((d.data || {}).tag || "");
+      if (/^wk-(?!live)/.test(tag)) { if (d.message !== "clear_notification") ringing = true, await new Promise(ok => setTimeout(ok, slowAlert)); sent.push(d.message === "clear_notification" ? "clear" : "alert"); }
+      res.end(q.url === "/config" ? JSON.stringify({ time_zone: "UTC" }) : "[]"); }); });
+    await new Promise(ok => hass.listen(0, ok));
+    const P7 = PORT + 6;
+    const boot = async () => { const c = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: ddir, PORT: String(P7), INGRESS_ONLY: "0", HEAL_MS: "400",
+        HA_API: `http://127.0.0.1:${hass.address().port}`, HA_TOKEN: "tok", TIMER_NOTIFY: "mobile_app_a" }, stdio: ["ignore", "pipe", "ignore"] });
+      await new Promise(ok => c.stdout.once("data", ok)); return c; };
+    const A = async (method, p, d, h) => { const r = await fetch(`http://127.0.0.1:${P7}${p}`, { method, headers: { "content-type": "application/json", ...(h || {}) }, body: d ? JSON.stringify(d) : undefined });
+      return { status: r.status, body: await r.json().catch(() => ({})) }; };
+    const until = async f => { for (let i = 0; i < 80; i++) { if (await f()) return true; await new Promise(ok => setTimeout(ok, 50)); } return false; };
+    const nap = ms => new Promise(ok => setTimeout(ok, ms));
+    const state = async () => (await A("GET", "/api/state")).body;
+    const save = async nights => { const st = await state(); return A("PUT", "/api/week", { label: "T", start: day(0), nights }, { "x-base-week": st.weekRev }); };
+    let c = await boot();
+    try {
+      // ticks belong to the meals they were bought for
+      await A("POST", "/api/shop", { week: "rolling", op: "check", key: "carrot", on: true });
+      await A("POST", "/api/shop", { week: "rolling", op: "check", key: "oat milk", on: true });
+      check("shop: a tick holds while its meals do", (await state()).shop.checks.sort().join() === "carrot,oat milk");
+      await save([night("stew", 0), night("hash", 2), night("stew", 4)]);
+      check("shop: a later meal needing it again brings the item back", (await state()).shop.checks.length === 0);
+      await save([night("stew", 0), night("hash", 2)]);
+      check("shop: taking that meal off again leaves it bought", (await state()).shop.checks.sort().join() === "carrot,oat milk");
+
+      // opening a recipe ahead of its night is not making it
+      await A("POST", "/api/week/opened", { recipe: "hash", iso: day(2) });
+      check("opened: looking at a later night's recipe does not count", !get("week.json").nights.some(n => n.opened));
+
+      // damaged files: never written over, put back from the last good copy
+      await A("POST", "/api/walmart", { key: "carrot", id: "123456", name: "Carrots" });
+      const good = {}; for (const f of ["week.json", "shop.json"]) good[f] = fs.readFileSync(at(f), "utf8");
+      await state(); await until(() => fs.existsSync(at("backup", "week.json")) && fs.existsSync(at("backup", "shop.json")));
+      const bad = '{"label":"T","nights":[{"recipe":"stew",';
+      put("week.json", bad); put("shop.json", '{"checks":["carrot"');
+      const st = await A("GET", "/api/state");
+      check("damaged: the app still opens, on the last good plan", st.status === 200 && st.body.ok === true && st.body.week.nights.length === 2);
+      check("damaged: a save is refused, not written over it", (await A("POST", "/api/shop", { week: "rolling", op: "check", key: "oat milk", on: false })).status === 503 && fs.readFileSync(at("shop.json"), "utf8") === '{"checks":["carrot"');
+      put("walmart.json", '{"items":{"carrot"');
+      check("damaged: one more product does not replace the whole map", (await A("POST", "/api/walmart", { key: "egg", id: "654321" })).status === 503);
+      check("damaged: and the map comes back whole", await until(async () => { await state(); try { return get("walmart.json").items.carrot.id === "123456"; } catch { return false; } }));
+      check("damaged: the good copies go back by themselves", await until(async () => { await state(); return fs.readFileSync(at("week.json"), "utf8") === good["week.json"] && fs.readFileSync(at("shop.json"), "utf8") === good["shop.json"]; }));
+      check("damaged: the broken file is kept beside them", fs.existsSync(at("backup")) && fs.readdirSync(at("backup")).some(f => /^week\.damaged-/.test(f) && fs.readFileSync(at("backup", f), "utf8") === bad));
+      check("damaged: and the page is told", ((await state()).restored || []).map(r => r.name).sort().join() === "shop,walmart,week");
+      check("damaged: saving works again after", (await save([night("stew", 0)])).status === 200);
+
+      // the alert and the clear that follows it keep their order, however slow the first is
+      slowAlert = 2500;
+      const t = (await A("POST", "/api/timers", { label: "S", step: "S", sec: 1, key: "stew:1" })).body.timer;
+      await until(() => ringing); await A("DELETE", "/api/timers/" + t.id);
+      check("timer: its alert never lands after its own clear", await until(() => sent.length >= 2) && sent.join() === "alert,clear");
+
+      // a timer file the share cannot give yet is waited for, not replaced
+      c.kill(); await nap(200);
+      const held = JSON.stringify({ list: [{ id: "0123456789", label: "K", step: "K", key: "stew:2", sec: 900, end: Date.now() + 9e5 }] });
+      fs.rmSync(at("timers.json"), { force: true }); fs.mkdirSync(at("timers.json"));       // there, and unreadable
+      c = await boot();
+      await A("POST", "/api/timers", { label: "N", step: "N", sec: 600, key: "stew:3" });
+      fs.rmSync(at("timers.json"), { recursive: true, force: true }); put("timers.json", held);
+      check("timer: one running before a bad start is still running after it", await until(async () => { const k = ((await state()).timers || []).map(x => x.key).sort().join(); return k === "stew:2,stew:3"; }));
+    } finally { c.kill(); hass.close(); fs.rmSync(ddir, { recursive: true, force: true }); }
   }
 
   const srv3 = spawn(process.execPath, [path.join(APP, "server.mjs")], { env: { ...process.env, DATA_DIR: dir, PORT: String(PORT + 2) }, stdio: ["ignore", "pipe", "inherit"] });
