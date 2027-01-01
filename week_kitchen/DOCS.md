@@ -20,6 +20,7 @@ data_dir/
   shop.json              the shared shopping list (picks and checkmarks) for the planned week
   timers.json            running kitchen timers
   walmart.json           optional: list item -> the Walmart product you buy (see below)
+  backup/                last good copy of each file above, and any damaged one that was replaced
   recipes/<id>.json      one recipe per file; <id> is lowercase letters, digits, - and _
 ```
 

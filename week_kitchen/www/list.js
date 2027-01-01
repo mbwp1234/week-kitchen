@@ -8,10 +8,10 @@ const UNITS=["packages","package","lb","lbs","oz","cups","cup","tbsp","tsp","can
 const UNIT1={packages:"package",lbs:"lb",cups:"cup",cans:"can",bags:"bag",jars:"jar",heads:"head",bunches:"bunch",packs:"pack"};
 const SECTIONS=[
  ["Frozen",/\b(frozen|tater tot)/],
- ["Canned & dry goods",/\b(coconut milk|breadcrumb|crushed tomato|diced tomato|tomato sauce|tomato paste|spaghetti)/],
- ["Produce",/\b(onion|garlic|carrot|celery|lemon|lime|potato|avocado|broccoli|scallion|green onion|cucumber|bell pepper|apple|banana|cilantro|parsley|basil|lettuce|spinach|ginger|mushroom|zucchini|cabbage|fresh|tomato|berr|blueberr|strawberr|lettuce)/],
+ ["Canned & dry goods",/\b(coconut milk|breadcrumb|crushed tomato|diced tomato|tomato sauce|tomato paste|spaghetti|bbq sauce|barbecue sauce|salsa|marinara|pizza sauce|fish sauce|worcestershire|hoisin|enchilada sauce|curry paste|(chicken|beef|vegetable|bone) broth|applesauce|gnocchi|cornstarch|nutritional yeast|instant yeast|chopped peanut|peanut butter|raisin|sprinkle|taco shell)/],
+ ["Produce",/\b(onion|garlic|carrot|celery|lemon|lime|potato|avocado|broccoli|scallion|green onion|cucumber|bell pepper|apple|banana|cilantro|parsley|basil|lettuce|spinach|ginger|mushroom|zucchini|cabbage|fresh|tomato|berr|blueberr|strawberr|asparagu|asparagus|cauliflower|kale|squash|pear|orange|peach|mango|pineapple|melon|watermelon|grape|radish|beet|eggplant|leek|shallot|jalape|arugula|coleslaw mix|green bean|snap pea|snow pea|fruit)/],
  ["Meat & seafood",/\b(chicken thigh|chicken breast|beef|pork|sausage|shrimp|salmon|turkey|bacon|steak|ground)/],
- ["Dairy & eggs",/\b(egg|milk|butter|yogurt|cheese|cream)/],
+ ["Dairy & eggs",/\b(egg|milk|butter|yogurt|cheese|cream|cheddar|mozzarella|parmesan|feta)/],
  ["Bread & tortillas",/\b(tortilla|bread|bun|pita|wrap)/],
  ["Canned & dry goods",/\b(can|beans|broth|stock|rice|orzo|pasta|penne|noodle|lentil|flour|oats|tomato)/],
 ];
@@ -22,6 +22,7 @@ function fmtNum(n){const w=Math.floor(n),f=n-w;let best="",d=1;for(const[k,v]of 
   if(f<.06)return String(w);if(f>.94)return String(w+1);return(w?w:"")+best}
 function parseIng(raw){
   let s=raw.replace(/^for [a-z]+:\s*/i,"").replace(/\([^)]*\)/g,"").replace(/\s+/g," ").trim();
+  s=s.replace(/\b(bone-in|boneless|skin-on|skinless),\s+/gi,"$1 ");   // "bone-in, skin-on chicken thighs" is one thing
   let note="";const c=s.indexOf(",");if(c>0){note=s.slice(c+1).trim();s=s.slice(0,c).trim()}
   const m=s.match(/^((?:\d+\s*)?[½¼¾⅓⅔⅛]?)(?:\s*[–-]\s*((?:\d+\s*)?[½¼¾⅓⅔⅛]?))?\s+(.*)$/);
   let qty=null,unit="",name=s;
@@ -43,17 +44,21 @@ function splitIng(line){const out=[];let d=0,cur="";
     cur+=c}
   out.push(cur);return out}
 /* `extras` are things people put on the list by hand, by name. One that a meal also needs is the
-   same line, and asking for a pantry basic by hand means it has run out: it is something to buy. */
-function buildList(ids,extras){
-  const items={};
-  ids.forEach(id=>{const r=LIB[id];if(!r)return;
+   same line, and asking for a pantry basic by hand means it has run out: it is something to buy.
+   `ids` has a recipe once per planned night, so one planned twice is bought twice. `bought` is
+   shop.json's {item: {recipe: nights covered}}: on a line that is part bought, only the rest counts. */
+function buildList(ids,extras,bought){
+  const items={},nth={};
+  ids.forEach(id=>{const r=LIB[id];if(!r)return;const turn=nth[id]=(nth[id]||0)+1;
     r.ing.forEach(line=>splitIng(line).forEach(part=>{if(!part.trim()||SKIP.test(part.toLowerCase()))return;
       const p=parseIng(part);if(!p.key)return;const sec=sectionOf(p.key,p.name);
-      const it=items[p.key]||(items[p.key]={key:p.key,name:p.name,names:new Set(),sec,amt:{},loose:false,meals:new Set()});it.names.add(p.name);
-      if(p.qty!=null)it.amt[p.unit]=(it.amt[p.unit]||0)+p.qty;else it.loose=true;
-      it.meals.add(r.short||r.name)}))});
+      const it=items[p.key]||(items[p.key]={key:p.key,name:p.name,names:new Set(),sec,amt:{},loose:false,meals:new Set(),need:{},parts:[]});it.names.add(p.name);
+      it.need[id]=turn;it.parts.push({...p,meal:r.short||r.name,had:turn<=((((bought||{})[p.key])||{})[id]||0)})}))});
+  Object.values(items).forEach(it=>{const left=it.parts.filter(p=>!p.had);it.part=left.length>0&&left.length<it.parts.length;
+    (left.length?left:it.parts).forEach(p=>{if(p.qty!=null)it.amt[p.unit]=(it.amt[p.unit]||0)+p.qty;else it.loose=true;it.meals.add(p.meal)});
+    it.short=left.length>0;delete it.parts});
   (extras||[]).forEach(n=>{const p=parseIng(n);if(!p.key)return;
-    const it=items[p.key]||(items[p.key]={key:p.key,name:p.name,names:new Set([p.name]),sec:sectionOf(p.key,p.name),amt:{},loose:true,meals:new Set()});
+    const it=items[p.key]||(items[p.key]={key:p.key,name:p.name,names:new Set([p.name]),sec:sectionOf(p.key,p.name),amt:{},loose:true,meals:new Set(),need:{}});
     if(p.qty!=null&&!it.meals.size)it.amt[p.unit]=p.qty;
     if(it.sec==="Check the pantry")it.sec="Other";it.hand=true});
   return Object.values(items).map(it=>({...it,name:shopName(it)}));
@@ -68,3 +73,14 @@ function shopName(it){const ns=[...it.names],plural=Object.entries(it.amt).some(
 const PL={cup:"cups",can:"cans",bag:"bags",jar:"jars",head:"heads",bunch:"bunches",pack:"packs"};
 function amountText(it){if(it.sec==="Check the pantry")return"";
   return Object.entries(it.amt).map(([u,q])=>fmtNum(q)+(u?" "+(q>1&&PL[u]?PL[u]:u):"")).join(" + ")}
+/* What a meal is, for the planner's groups: its first real meat line, else a snack by name, else Other.
+   A recipe can say it outright with "group". */
+const MEATS=[["Chicken",/\bchicken\b/],["Pork",/\b(pork|bacon|ham|chorizo|sausages?|prosciutto)\b/],["Turkey",/\bturkey\b/],["Beef",/\b(beef|steaks?|sirloin|chuck)\b/],["Fish",/\b(salmon|shrimp|tilapia|cod|tuna|fish|crab)\b/]];
+const meat=t=>{const m=MEATS.find(x=>x[1].test(t));return m?m[0]:null};
+function mealGroup(r){
+  if(MEATS.some(m=>m[0]===r.group)||r.group==="Snacks"||r.group==="Other")return r.group;
+  for(const x of r.ing||[]){const raw=typeof x==="string"?x:x.item||x.name||x.t||"";
+    const t=raw.toLowerCase().replace(/\([^)]*\)/g," ");
+    if(/broth|stock|bouillon|sauce|powder|seasoning|topping|\bbuns?\b|optional/.test(t))continue;
+    const g=meat(t);if(g)return g}
+  const n=(r.name||"").toLowerCase();return/\b(bites|muffins?|cookies?|bars?)\b/.test(n)?"Snacks":meat(n)||"Other"}

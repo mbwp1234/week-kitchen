@@ -1,3 +1,14 @@
+## 0.19.0
+- Choosing meals is new: the week is a list of days, and a day opens a full-screen chooser with every meal's picture and whole name, grouped by what you love and what it is made of, with search.
+- A day can be a night off. Meals drag between days.
+- A meal planned twice is bought twice, and a tick on the shopping list belongs to the meals it was bought for: a later meal needing the same thing puts it back.
+- A damaged data file no longer stops the app or gets written over. The last good copy is put back and the damaged one is kept in `backup/`.
+- A plan change that could not be saved is kept and tried again.
+- Looking at a recipe before its night no longer counts as making it.
+- A "Timer done" alert can no longer arrive after it was cleared, and running timers survive a start where their file cannot be read yet.
+- Walmart order: things sold singly are counted, and product names show in full. So do recipe names in cook mode.
+- Asparagus and other strays are in their proper section.
+
 ## 0.18.2
 - The dinner sensors come back within about a minute of a Home Assistant restart, instead of up to ten.
 
